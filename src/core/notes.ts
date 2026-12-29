@@ -1,9 +1,6 @@
 import { asListItem, asMarkdownLines } from "./markdown.ts";
 import type { Change, ParsedCommit } from "./schema.ts";
-import type { Settings } from "./settings.ts";
-
-/** GitHub refuses release notes that are much longer. */
-export const MAX_BYTES = 100_000;
+import { MAX_NOTES_BYTES, type Settings } from "./settings.ts";
 
 /** A commit, with the login of its author if that is known. */
 type CreditedCommit = ParsedCommit & Pick<Change, "login">;
@@ -13,7 +10,7 @@ export interface NotesOptions {
   headings: Pick<Settings, `notes.groups.${keyof typeof GROUPS}`>;
   /** Missing for the first release. */
   compareUrl: string | undefined;
-  /** The longest notes, if they must be shorter than MAX_BYTES. */
+  /** The longest notes, if they must be shorter than MAX_NOTES_BYTES. */
   maxBytes?: number;
 }
 
@@ -32,7 +29,7 @@ const GROUPS = {
  */
 export function defaultNotes(
   commits: CreditedCommit[],
-  { headings, compareUrl, maxBytes = MAX_BYTES }: NotesOptions,
+  { headings, compareUrl, maxBytes = MAX_NOTES_BYTES }: NotesOptions,
 ): string {
   const byScope = commits.toSorted((a, b) => order(a.scope, b.scope));
   const names = Object.keys(GROUPS) as (keyof typeof GROUPS)[];

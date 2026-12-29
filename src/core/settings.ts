@@ -7,7 +7,8 @@ interface Rule<T> {
   read(value: unknown): T | undefined;
 }
 
-const MAX_NOTES_BYTES = 100_000;
+/** The longest notes. GitHub takes 125,000 characters for a GitHub release. */
+export const MAX_NOTES_BYTES = 100_000;
 const MAX_NOTES_TIMEOUT = 30 * 60_000;
 
 const line: Rule<string> = {

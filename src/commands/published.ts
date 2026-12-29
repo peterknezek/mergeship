@@ -17,6 +17,7 @@ import { ExitCode, MergeshipError, remoteFailure } from "./errors.ts";
 import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
 import { checkRegistry } from "./registry-choice.ts";
+import type { Settings } from "./settings.ts";
 
 export type PublishedPackage = ReturnType<typeof openPackage>;
 
@@ -28,6 +29,17 @@ export function openPackage(root: string, platform: Platform) {
   const manifest = loadManifest(root);
   checkRegistry(root, manifest, platform);
   return openNamed(manifest.name, platform);
+}
+
+/** The same, or undefined if publishing is disabled. */
+export function openIfPublished(
+  root: string,
+  settings: Settings,
+  platform: Platform,
+): PublishedPackage | undefined {
+  return settings["publish.registry"] === "none"
+    ? undefined
+    : openPackage(root, platform);
 }
 
 /** A package as the registry knows it, for a command that has no checkout. */

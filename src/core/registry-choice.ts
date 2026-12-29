@@ -1,3 +1,5 @@
+import { withoutLogin } from "./text.ts";
+
 /** The parsed files in which a project can name a registry. Missing if there is no such file. */
 export interface ProjectFiles {
   /** package.json */
@@ -67,7 +69,7 @@ export function otherRegistry(
     if (value === undefined) continue;
     const address = String(value);
     if (normalized(expand(address, variable)) !== wanted)
-      return { source, address: address.replace(/\/\/[^/]*@/, "//") };
+      return { source, address: withoutLogin(address) };
   }
   return undefined;
 }

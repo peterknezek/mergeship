@@ -1,5 +1,5 @@
 import { isRepository } from "../core/plan.ts";
-import { printable } from "../core/text.ts";
+import { printable, withoutLogin } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 
 /** What the environment variables say about GitHub, npm and the CI job. */
@@ -86,6 +86,7 @@ export function readPlatform(
     variable: (name) => env[name],
     github: {
       apiUrl: address("GITHUB_API_URL", "https://api.github.com"),
+      // It becomes part of links that everyone can read.
       serverUrl: withoutLogin(
         address("GITHUB_SERVER_URL", "https://github.com"),
       ),
@@ -103,9 +104,4 @@ export function readPlatform(
       summaryFile: read("GITHUB_STEP_SUMMARY"),
     },
   };
-}
-
-/** The server address becomes part of links that everyone can read. */
-function withoutLogin(address: string): string {
-  return address.replace(/^(https?:\/\/)[^/]*@/, "$1");
 }

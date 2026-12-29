@@ -6,8 +6,9 @@ import { compareUrl, planCommit, repositoryOf } from "../core/plan.ts";
 import { type Plan, type PlanCommit, SCHEMA_VERSION } from "../core/schema.ts";
 import { printable, reason } from "../core/text.ts";
 import { nextRelease } from "../core/version.ts";
-import { addSummary, setOutputs } from "./actions.ts";
+import { addSummary } from "./actions.ts";
 import { addPullRequests, type Changes, readChanges } from "./changes.ts";
+import { type Decision, decisionOf, setDecisionOutputs } from "./decision.ts";
 import { logDecision, whyNoRelease } from "./decision-log.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import { planHealing } from "./healing.ts";
@@ -22,7 +23,7 @@ import {
   checkRepository,
   checkVersionIsNew,
 } from "./preflight.ts";
-import { openPackage } from "./published.ts";
+import { openIfPublished } from "./published.ts";
 import type { Settings } from "./settings.ts";
 
 export interface PlanOptions {
@@ -36,12 +37,6 @@ export interface PlanOptions {
   dryRun: boolean;
   log: Log;
 }
-
-/** The part of the plan that says what is released. */
-export type Decision = Pick<
-  Plan,
-  "released" | "reason" | "version" | "previous" | "bump" | "tag" | "sha"
->;
 
 /** Decides the next version, and changes nothing outside the plan folder. */
 export async function plan({
@@ -57,10 +52,7 @@ export async function plan({
   const github = await withRepository(platform.github, git);
 
   const sha = await plannedSha(git, cwd);
-  const published =
-    settings["publish.registry"] === "none"
-      ? undefined
-      : openPackage(cwd, platform);
+  const published = openIfPublished(cwd, settings, platform);
   const found = await findRelease(git, { sha, prefix, published, log });
   const { last, passedOver } = found;
   const changes = await readChanges(git, { from: last?.sha, to: sha });
@@ -93,14 +85,7 @@ export async function plan({
     });
   }
 
-  const decision: Decision = {
-    released: next !== undefined,
-    ...(why !== undefined && { reason: why }),
-    ...next,
-    ...(last && { previous: last.version.join(".") }),
-    bump,
-    sha,
-  };
+  const decision = decisionOf({ next, reason: why, last, bump, sha });
   const heal = await planHealing(git, {
     found,
     settings,
@@ -129,21 +114,11 @@ export async function plan({
     log.info(`plan          ${printable(files.planFile)}`);
   }
 
-  setOutputs(
-    platform,
-    {
-      released: String(decision.released),
-      version: decision.version,
-      tag: decision.tag,
-      sha,
-      bump,
-      previous: decision.previous,
-      heal: String(heal.length > 0),
-      "notes-file": files?.notesFile,
-      "plan-file": files?.planFile,
-    },
-    "Nothing outside the plan folder was changed.",
-  );
+  setDecisionOutputs(platform, decision, {
+    heal: heal.length > 0,
+    files,
+    state: "Nothing outside the plan folder was changed.",
+  });
   const { ignored } = changes.range;
   addSummary(platform, summary(decision, { notes, ignored }), log);
   return decision;
