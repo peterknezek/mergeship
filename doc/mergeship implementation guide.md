@@ -759,7 +759,7 @@ This path has no out-of-date check, so do not re-run an old pipeline after a new
 
 ### Projects that do not publish to a registry
 
-Set `publish: none` in the config or simply leave the publish job out. Finalize then depends only on plan and runs when `released` or `heal` is `true`, and the tag invariant becomes “a tag exists only if the pipeline before finalize succeeded”.
+Set `registry = "none"` under `[publish]` in `mergeship.toml`, and leave the publish job out. Without the setting, finalize looks for the version on the registry and refuses. Finalize then depends only on plan and runs when `released` or `heal` is `true`, and the tag invariant becomes “a tag exists only if the pipeline before finalize succeeded”.
 
 ### How not to publish
 
