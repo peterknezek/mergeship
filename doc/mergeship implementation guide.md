@@ -165,7 +165,7 @@ Without this, two merges can both plan `1.3.0`, and the second publish fails. Th
 
 The concurrency group does not cover one case: someone re-runs an old pipeline after a newer one has released. If run A planned `1.3.0` and failed, and run B then released `2.0.0`, the version `1.3.0` is still free, and publishing it would move npm's `latest` backwards.
 
-A plan is out of date once a higher release exists. Version 1 has one release branch, so any higher stable version on the registry counts. Preflight and `mergeship publish` both refuse an out-of-date plan. Nothing is lost, because the higher release already contains the older commits.
+A plan is out of date once a higher release exists. Version 1 has one release branch, so any higher stable version on the registry counts, and so does a release tag on a commit that contains the planned one. The tags are all there is to see with `registry = "none"`, where only preflight checks this. A higher tag on an unrelated line of history does not count. Preflight and `mergeship publish` both refuse an out-of-date plan. Nothing is lost, because the higher release already contains the older commits.
 
 ### How not to wire it
 
@@ -414,7 +414,7 @@ Preflight exists so that problems stop the run in the first step, with a message
 | Full history is present | `git rev-parse --is-shallow-repository` is `false` | Error: tell the user to set `fetch-depth: 0` |
 | Tag does not exist yet | Look up `refs/tags/vX.Y.Z` | If it points at the planned SHA: treat the release as done, `released: false`. Otherwise error |
 | Version is free on the registry | `GET https://registry.npmjs.org/<name>` and look for the version | Error. A version built from this history would have been found as the last release, so this one was not |
-| Plan is not out of date | No higher stable version is on the registry | Error: a higher release exists (section 4) |
+| Plan is not out of date | No higher stable version is on the registry, and no higher release tag is on a later commit | Error: a higher release exists (section 4) |
 | Package is publishable | `package.json` has a `name` and is not `private: true` | Error, unless publishing is disabled |
 | Registry token is accepted | Only when a token is passed to plan: `GET /-/whoami` | Error: token expired or invalid |
 | Running on the release branch | Compare the ref with the configured branch | Error on any other branch, unless `--dry-run` |

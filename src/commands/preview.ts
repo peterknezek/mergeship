@@ -26,11 +26,7 @@ import {
   withRepository,
 } from "./plan.ts";
 import type { Platform } from "./platform.ts";
-import {
-  checkTagIsFree,
-  checkVersionIsNew,
-  defaultBranchOfEvent,
-} from "./preflight.ts";
+import { checkVersionIsNew, defaultBranchOfEvent } from "./preflight.ts";
 import { commentPreview } from "./preview-comment.ts";
 import { openPackage } from "./published.ts";
 
@@ -149,7 +145,6 @@ async function decide(
   if (reason !== undefined) log.info(reason);
 
   if (next) {
-    await checkTagIsFree(git, next.tag);
     await checkVersionIsNew(git, { next, sha: base, prefix }, found.passedOver);
   }
   const previous = last?.version.join(".");

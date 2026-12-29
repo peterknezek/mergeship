@@ -7,7 +7,7 @@ import {
   unlistedLatest,
   withVersion,
 } from "../../src/core/registry.ts";
-import { lastRelease } from "../../src/core/version.ts";
+import { releaseTags } from "../../src/core/version.ts";
 
 const SHA = "af79483f3b1ed4a1c0b2a5b7a9d2f3c4e5f60718";
 const PROVENANCE = "https://slsa.dev/provenance/v1";
@@ -205,7 +205,7 @@ async function find(tag: string | undefined, sources: Record<string, string>) {
     Object.keys(sources).map((version) => [version, {}]),
   );
   const { last, passedOver } = await findLastRelease({
-    tagged: lastRelease(tag ? [{ name: tag, sha: "tagged" }] : [], "v"),
+    highestTag: releaseTags(tag ? [{ name: tag, sha: "tagged" }] : [], "v")[0],
     published: publishedVersions({ versions }),
     history: new Set(["old", "new", "tagged"]),
     prefix: "v",

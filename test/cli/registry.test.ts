@@ -358,3 +358,41 @@ test("a password in the registry's address is not printed", async () => {
   expect(stderr).toContain("127.0.0.1:1");
   expect(stderr).not.toContain("hunter2");
 });
+
+/** Publishing is disabled, so only the tags tell what was released. */
+function unpublished() {
+  const project = released();
+  const config = '[publish]\nregistry = "none"\n';
+  writeFileSync(join(project.path, "mergeship.toml"), config);
+  return project;
+}
+
+for (const newer of ["v2.0.0", "v1.1.0"]) {
+  test(`without a registry, refuses an old plan after ${newer} was tagged`, async () => {
+    const project = unpublished();
+    const old = project.head();
+    project.commit("feat!: c").tag(newer).commit("fix: d");
+    const { exitCode, stdout, stderr } = await plan(project.checkout(old));
+    expect(exitCode).toBe(3);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      `1.1.0 was not published because ${newer.slice(1)} is already released and contains its commits.`,
+    );
+    expect(stderr).toContain("No action is needed.");
+  });
+}
+
+test("a higher tag on an unrelated line of history does not block", async () => {
+  const project = unpublished();
+  project.checkout("-b", "other", "v1.0.0").commit("feat!: c").tag("v2.0.0");
+  const { exitCode, stdout } = await plan(project.checkout("main"));
+  expect(exitCode).toBe(0);
+  expect(stdout).toBe("1.1.0\n");
+});
+
+test("a later tag that is no release tag does not block", async () => {
+  const project = unpublished();
+  const old = project.head();
+  project.commit("docs: c").tag("v9").tag("other-v2.0.0").tag("v2.0.0-rc.1");
+  expect((await plan(project.checkout(old))).stdout).toBe("1.1.0\n");
+});

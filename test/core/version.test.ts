@@ -1,26 +1,29 @@
 import { expect, test } from "bun:test";
 import type { Bump } from "../../src/core/bump.ts";
 import { parseStable } from "../../src/core/semver.ts";
-import { lastRelease, nextRelease } from "../../src/core/version.ts";
+import { nextRelease, releaseTags, type Tag } from "../../src/core/version.ts";
+
+/** The highest release tag. */
+const highest = (all: Tag[], prefix: string) => releaseTags(all, prefix)[0];
 
 const tags = (...names: string[]) =>
   names.map((name) => ({ name, sha: `sha-of-${name}` }));
 
-test("the last release is the highest version, not the last in the list", () => {
-  expect(lastRelease(tags("v1.9.0", "v1.10.0", "v1.2.5"), "v")).toEqual({
+test("the first release tag is the highest version, not the last in the list", () => {
+  expect(highest(tags("v1.9.0", "v1.10.0", "v1.2.5"), "v")).toEqual({
     version: [1, 10, 0],
     tag: "v1.10.0",
     sha: "sha-of-v1.10.0",
   });
 });
 
-for (const [names, highest] of [
+for (const [names, version] of [
   [["v1.2.3", "v2.0.0"], "2.0.0"],
   [["v1.2.3", "v1.2.4"], "1.2.4"],
   [["v1.2.3", "v1.2.3"], "1.2.3"],
 ] as const) {
-  test(`${names.join(", ")} -> ${highest}`, () => {
-    expect(lastRelease(tags(...names), "v")?.version.join(".")).toBe(highest);
+  test(`${names.join(", ")} -> ${version}`, () => {
+    expect(highest(tags(...names), "v")?.version.join(".")).toBe(version);
   });
 }
 
@@ -36,19 +39,17 @@ test("tags that are not release tags are ignored", () => {
     "nightly",
     "v99999999999999999999.0.0",
   );
-  expect(lastRelease(others, "v")).toBeUndefined();
-  expect(
-    lastRelease([...others, ...tags("v1.0.0")], "v")?.version.join("."),
-  ).toBe("1.0.0");
+  expect(highest(others, "v")).toBeUndefined();
+  expect(highest([...others, ...tags("v1.0.0")], "v")?.version.join(".")).toBe(
+    "1.0.0",
+  );
 });
 
 test("the tag prefix can be changed or empty", () => {
-  expect(
-    lastRelease(tags("v1.0.0", "pkg@2.0.0"), "pkg@")?.version.join("."),
-  ).toBe("2.0.0");
-  expect(lastRelease(tags("v3.0.0", "2.0.0"), "")?.version.join(".")).toBe(
+  expect(highest(tags("v1.0.0", "pkg@2.0.0"), "pkg@")?.version.join(".")).toBe(
     "2.0.0",
   );
+  expect(highest(tags("v3.0.0", "2.0.0"), "")?.version.join(".")).toBe("2.0.0");
 });
 
 const increments: [string | undefined, Bump, string | undefined][] = [

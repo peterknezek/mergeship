@@ -20,7 +20,6 @@ import {
   checkBranch,
   checkConcurrency,
   checkRepository,
-  checkTagIsFree,
   checkVersionIsNew,
 } from "./preflight.ts";
 import { openPackage } from "./published.ts";
@@ -72,7 +71,6 @@ export async function plan({
   if (reason !== undefined) log.info(reason);
 
   if (next) {
-    await checkTagIsFree(git, next.tag);
     await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
     await published?.checkToken();
   }

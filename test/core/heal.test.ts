@@ -40,8 +40,8 @@ async function search({ tags, pages, npm, tagsElsewhere = [] }: Project) {
   return {
     finalized: finalized?.tag,
     heal: heal.map(
-      ({ release, previous, tagged }) =>
-        `${previous.tag}..${release.tag} ${release.sha}${tagged ? " tagged" : ""}`,
+      ({ release, previous, hasTag }) =>
+        `${previous.tag}..${release.tag} ${release.sha}${hasTag ? " tagged" : ""}`,
     ),
     leftOut: leftOut.map(({ version, why }) => `${version.join(".")} ${why}`),
     looks,

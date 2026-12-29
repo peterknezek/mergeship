@@ -4,18 +4,18 @@ import {
   type PassedOver,
   type PublishedVersion,
 } from "../core/registry.ts";
-import { type LastRelease, releaseTags } from "../core/version.ts";
+import { type Release, releaseTags } from "../core/version.ts";
 import type { Log } from "./log.ts";
 import type { PublishedPackage } from "./published.ts";
 
 export interface FoundRelease {
-  last: LastRelease | undefined;
+  last: Release | undefined;
   /** False if the last release is known only from the registry. */
-  tagged: boolean;
+  lastHasTag: boolean;
   /** Higher versions on the registry that do not count, highest first. */
   passedOver: PassedOver[];
   /** The release tags in this history, highest first. */
-  tags: LastRelease[];
+  tags: Release[];
   /** The stable versions on the registry. Empty if publishing is disabled. */
   versions: PublishedVersion[];
   /** The planned SHA and all its ancestors. Empty if nothing is published. */
@@ -39,16 +39,16 @@ export async function findRelease(
   },
 ): Promise<FoundRelease> {
   const tags = releaseTags(await git.tagsMergedInto(sha), prefix);
-  const [tagged] = tags;
+  const [highestTag] = tags;
   const versions = published ? await published.versions(log) : [];
   const history =
     versions.length > 0 ? await git.history(sha) : new Set<string>();
   const known = { tags, versions, history };
   if (!published)
-    return { last: tagged, tagged: true, passedOver: [], ...known };
+    return { last: highestTag, lastHasTag: true, passedOver: [], ...known };
 
   const { last, passedOver } = await findLastRelease({
-    tagged,
+    highestTag,
     published: versions,
     history,
     prefix,
@@ -56,7 +56,7 @@ export async function findRelease(
   });
   const unknown = passedOver.filter(({ source }) => source === undefined);
   if (unknown.length > 0) log.warn(ofUnknownOrigin(unknown, prefix));
-  return { last, tagged: last === tagged, passedOver, ...known };
+  return { last, lastHasTag: last === highestTag, passedOver, ...known };
 }
 
 function ofUnknownOrigin(unknown: PassedOver[], prefix: string): string {

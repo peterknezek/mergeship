@@ -1,3 +1,4 @@
+import type { Look } from "../core/new-version.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Log } from "./log.ts";
 import type { PublishedPackage } from "./published.ts";
@@ -7,13 +8,6 @@ import type { PublishedPackage } from "./published.ts";
  * up. If it takes longer, running finalize again is safe.
  */
 const PAUSES = [1000, 2000, 4000, 8000];
-
-/** What the registry says about a version. */
-export interface Look {
-  found: boolean;
-  /** The commit it was built from, if the registry says. */
-  source?: string | undefined;
-}
 
 export async function lookFor(
   published: PublishedPackage,

@@ -1,6 +1,6 @@
 import type { PublishedVersion } from "./registry.ts";
 import { compare, type Version } from "./semver.ts";
-import type { LastRelease } from "./version.ts";
+import type { Release } from "./version.ts";
 
 /**
  * How many release tags are looked up on GitHub, each with a request. A project with more tags
@@ -10,7 +10,7 @@ export const MAX_LOOKS = 100;
 
 export interface HealSearch {
   /** The release tags in the planned SHA's history, highest first. */
-  tags: LastRelease[];
+  tags: Release[];
   /** Missing if publishing is disabled. */
   published: PublishedVersion[] | undefined;
   /** The planned SHA and all its ancestors. Needed only if something is published. */
@@ -25,11 +25,11 @@ export interface HealSearch {
 }
 
 export interface Unfinalized {
-  release: LastRelease;
+  release: Release;
   /** The release before it, where its commit range starts. */
-  previous: LastRelease;
+  previous: Release;
   /** It has its tag, so only the GitHub release is missing. */
-  tagged: boolean;
+  hasTag: boolean;
 }
 
 export interface LeftOut {
@@ -48,7 +48,7 @@ export interface LeftOut {
 
 export interface Healing {
   /** The highest finalized release. Without one, nothing is healed. */
-  finalized: LastRelease | undefined;
+  finalized: Release | undefined;
   /** Oldest first. */
   heal: Unfinalized[];
   /** Higher than the finalized release, but not safe to finalize. Oldest first. */
@@ -76,26 +76,26 @@ export async function findUnfinalized(search: HealSearch): Promise<Healing> {
 
   let previous = finalized;
   for (const [name, version] of above) {
-    const tagged = tagOf.get(name);
+    const onTag = tagOf.get(name);
     const entry = entryOf.get(name);
     const source = entry && (await search.sourceOf(entry));
     const built =
       source !== undefined && history.has(source)
         ? { version, tag: `${prefix}${name}`, sha: source }
         : undefined;
-    const release = tagged ?? built;
+    const release = onTag ?? built;
 
     let why: LeftOut["why"] | undefined;
     if (published && !entry) why = "unpublished";
     else if (published && source === undefined) why = "unknown";
     else if (!release) why = "elsewhere";
     else if (published && source !== release.sha) why = "not its tag";
-    else if (!tagged && (await search.isTaken(release.tag)))
+    else if (!onTag && (await search.isTaken(release.tag)))
       why = "tag elsewhere";
 
     if (why !== undefined) leftOut.push({ version, why });
     else if (release)
-      heal.push({ release, previous, tagged: tagged !== undefined });
+      heal.push({ release, previous, hasTag: onTag !== undefined });
     // The commits up to a release belong to it, even if it cannot be healed.
     if (release) previous = release;
   }
@@ -105,7 +105,7 @@ export async function findUnfinalized(search: HealSearch): Promise<Healing> {
 async function highestFinalized({
   tags,
   hasGitHubRelease,
-}: HealSearch): Promise<LastRelease | undefined> {
+}: HealSearch): Promise<Release | undefined> {
   for (const release of tags.slice(0, MAX_LOOKS))
     if (await hasGitHubRelease(release.tag)) return release;
   return undefined;

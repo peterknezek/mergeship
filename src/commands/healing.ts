@@ -42,7 +42,7 @@ export async function planHealing(
   if (repository === undefined || found.tags.length === 0) return [];
   if (github.token === undefined) {
     const skipped = "Releases to heal are not looked for without GITHUB_TOKEN.";
-    if (found.tagged) log.info(skipped);
+    if (found.lastHasTag) log.info(skipped);
     else log.warn(skipped);
     return [];
   }
@@ -78,9 +78,9 @@ export async function planHealing(
 
   const entries: HealEntry[] = [];
   for (const unfinalized of healing.heal) {
-    const { release, tagged } = unfinalized;
+    const { release, hasTag } = unfinalized;
     log.info(
-      `heal          ${printable(release.tag)} (${tagged ? "no GitHub release" : "no tag"})`,
+      `heal          ${printable(release.tag)} (${hasTag ? "no GitHub release" : "no tag"})`,
     );
     const notes = await notesOf(git, unfinalized, {
       github: { ...github, repository },

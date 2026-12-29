@@ -161,17 +161,17 @@ export async function finalizeRelease(
   const { tag, sha, notes } = release;
   if (published) await confirmPublished(published, release, log);
 
-  const { tagged, page, make_latest } = await reading(async () => {
-    const tagged = await github.tagCommit(tag);
+  const { tagCommit, page, make_latest } = await reading(async () => {
+    const tagCommit = await github.tagCommit(tag);
     const page = await github.releaseOf(tag);
     const make_latest =
       latest === "auto"
         ? makeLatest(release, await github.latestTag())
         : latest;
-    return { tagged, page, make_latest };
+    return { tagCommit, page, make_latest };
   });
 
-  if (tagged === undefined) {
+  if (tagCommit === undefined) {
     checkTagCommit(
       release,
       await writing(github.createTag(tag, sha), {
@@ -181,7 +181,7 @@ export async function finalizeRelease(
     );
     log.info(`tag           ${printable(tag)} created on ${sha}`);
   } else {
-    checkTagCommit(release, tagged);
+    checkTagCommit(release, tagCommit);
     log.info(`tag           ${printable(tag)} is already there`);
   }
 
@@ -189,7 +189,7 @@ export async function finalizeRelease(
     log.info(`release       ${printable(page.url)} is already there`);
     return page;
   }
-  const before = tagged === undefined ? `The tag ${tag} was created.` : "";
+  const before = tagCommit === undefined ? `The tag ${tag} was created.` : "";
   const what = page
     ? `the notes of the GitHub release ${tag}`
     : `the GitHub release ${tag}`;
