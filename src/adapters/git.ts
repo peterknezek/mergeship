@@ -8,13 +8,17 @@ export type Checkout =
   | { state: "empty" }
   | { state: "unreadable"; reason: string };
 
+/** The author's name is untrusted, like the message. */
+export type AuthoredCommit = RawCommit & { authorName: string };
+
 export type Git = ReturnType<typeof openGit>;
 
 export function openGit(cwd: string) {
-  const run = (args: string[]) => $`git ${args}`.cwd(cwd).quiet().nothrow();
+  const run = (args: string[], stdin = "") =>
+    $`git ${args} < ${Buffer.from(stdin)}`.cwd(cwd).quiet().nothrow();
 
-  async function read(args: string[]): Promise<string> {
-    const { stdout, stderr, exitCode } = await run(args);
+  async function read(args: string[], stdin?: string): Promise<string> {
+    const { stdout, stderr, exitCode } = await run(args, stdin);
     if (exitCode !== 0)
       throw new Error(
         `git failed with exit code ${exitCode}: ${stderr}`.trim(),
@@ -75,6 +79,12 @@ export function openGit(cwd: string) {
       return ref.replace("refs/remotes/origin/", "") || undefined;
     },
 
+    /** The address of `origin`. It can hold a password. */
+    async originUrl(): Promise<string | undefined> {
+      const { stdout, exitCode } = await run(["remote", "get-url", "origin"]);
+      return exitCode === 0 ? stdout.toString().trim() : undefined;
+    },
+
     async tagExists(name: string): Promise<boolean> {
       const { exitCode } = await run([
         "show-ref",
@@ -111,7 +121,7 @@ export function openGit(cwd: string) {
     }: {
       from: string | undefined;
       to: string;
-    }): Promise<RawCommit[]> {
+    }): Promise<AuthoredCommit[]> {
       const log = await read([
         // A user's log.showSignature setting would add lines to the output.
         "-c",
@@ -121,7 +131,7 @@ export function openGit(cwd: string) {
         "--topo-order",
         "--reverse",
         "--encoding=UTF-8",
-        "--format=%H%n%B",
+        "--format=%H%n%an%n%B",
         from ? `${from}..${to}` : to,
         "--",
       ]);
@@ -129,9 +139,30 @@ export function openGit(cwd: string) {
         .split("\0")
         .filter(Boolean)
         .map((entry) => {
-          const end = entry.indexOf("\n");
-          return { sha: entry.slice(0, end), message: entry.slice(end + 1) };
+          const [sha = "", authorName = ""] = entry.split("\n", 2);
+          const message = entry.slice(sha.length + authorName.length + 2);
+          return { sha, authorName, message };
         });
+    },
+
+    /** The paths that each commit changed, by SHA. Merge commits have none. */
+    async changedFiles(shas: string[]): Promise<Map<string, string[]>> {
+      // Git skips a last line that does not end.
+      const input = shas.map((sha) => `${sha}\n`).join("");
+      const args = "diff-tree --stdin --root -r --raw -z --no-renames";
+      const output = await read(args.split(" "), input);
+      const files = new Map<string, string[]>();
+      let current: string[] = [];
+      // Each path follows an entry that starts with a colon. Anything else is the next SHA.
+      const parts = output.split("\0").values();
+      for (const part of parts) {
+        if (part.startsWith(":")) current.push(parts.next().value ?? "");
+        else {
+          current = [];
+          files.set(part, current);
+        }
+      }
+      return files;
     },
   };
 }

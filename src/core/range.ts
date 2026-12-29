@@ -2,20 +2,25 @@ import { withoutPullRequest, withoutSkipMarker } from "./commit.ts";
 import type { ParsedCommit } from "./schema.ts";
 
 /** The commits since the last release. Each one is in exactly one group, oldest first. */
-export interface Range {
+export interface Range<C extends ParsedCommit = ParsedCommit> {
   /** Decides the bump. */
-  counted: ParsedCommit[];
+  counted: C[];
   /** Both halves of every revert pair. */
-  reverted: ParsedCommit[];
-  skipped: ParsedCommit[];
+  reverted: C[];
+  skipped: C[];
   /** Not conventional. */
-  ignored: ParsedCommit[];
+  ignored: C[];
 }
 
 /** `commits` must be oldest first. */
-export function classify(commits: ParsedCommit[]): Range {
+export function classify<C extends ParsedCommit>(commits: C[]): Range<C> {
   const paired = revertPairs(commits);
-  const range: Range = { counted: [], reverted: [], skipped: [], ignored: [] };
+  const range: Range<C> = {
+    counted: [],
+    reverted: [],
+    skipped: [],
+    ignored: [],
+  };
   for (const commit of commits) {
     // Pairs come first: a skipped revert must still cancel the commit it reverts.
     if (paired.has(commit)) range.reverted.push(commit);

@@ -1,3 +1,4 @@
+import { isRepository } from "../core/plan.ts";
 import { printable } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 
@@ -18,6 +19,9 @@ export interface Platform {
     ref: string | undefined;
     /** Path of the running workflow file. Set only in GitHub Actions. */
     workflow: string | undefined;
+    /** The files that take the outputs and the summary of a step in GitHub Actions. */
+    outputFile: string | undefined;
+    summaryFile: string | undefined;
   };
 }
 
@@ -41,7 +45,7 @@ export function readPlatform(
   }
 
   const repository = read("GITHUB_REPOSITORY");
-  if (repository !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repository))
+  if (repository !== undefined && !isRepository(repository))
     throw refuse("GITHUB_REPOSITORY", "like owner/repo");
 
   return {
@@ -51,7 +55,9 @@ export function readPlatform(
     },
     github: {
       apiUrl: address("GITHUB_API_URL", "https://api.github.com"),
-      serverUrl: address("GITHUB_SERVER_URL", "https://github.com"),
+      serverUrl: withoutLogin(
+        address("GITHUB_SERVER_URL", "https://github.com"),
+      ),
       token: read("GITHUB_TOKEN"),
       repository,
       ref: read("GITHUB_REF"),
@@ -59,6 +65,13 @@ export function readPlatform(
       workflow: /^[^/]+\/[^/]+\/([^@]+)@/.exec(
         read("GITHUB_WORKFLOW_REF") ?? "",
       )?.[1],
+      outputFile: read("GITHUB_OUTPUT"),
+      summaryFile: read("GITHUB_STEP_SUMMARY"),
     },
   };
+}
+
+/** The server address becomes part of links that everyone can read. */
+function withoutLogin(address: string): string {
+  return address.replace(/^(https?:\/\/)[^/]*@/, "$1");
 }

@@ -1,14 +1,14 @@
 import { plan } from "../commands/plan.ts";
-import { defineCommand, usageError } from "./command.ts";
+import { defineCommand } from "./command.ts";
 
 export const planCommand = defineCommand({
   name: "plan",
-  usage: "plan --dry-run",
-  summary: "Show the next version and how it was decided",
+  usage: "plan",
+  summary: "Decide the next version, and write the plan and the notes",
   flags: {
     "dry-run": {
       type: "boolean",
-      description: "Write no plan files, on any branch (required for now)",
+      description: "Only look: write no plan files, on any branch",
     },
     branch: {
       type: "string",
@@ -23,14 +23,9 @@ export const planCommand = defineCommand({
       setting: "tag_prefix",
     },
   },
-  async run({ cwd, settings, platform, log }, flags) {
+  async run(context, flags) {
     const dryRun = flags["dry-run"] ?? false;
-    const result = await plan({ cwd, settings, platform, dryRun, log });
-    if (!dryRun) {
-      throw usageError(
-        "Writing plan files is not supported yet, so plan needs --dry-run.",
-      );
-    }
-    return { text: result.version, json: result };
+    const decision = await plan({ ...context, dryRun });
+    return { text: decision.version, json: decision };
   },
 });

@@ -23,8 +23,18 @@ export interface GitHubRelease {
   html_url: string;
 }
 
+export interface Commit {
+  sha: string;
+  /** Who GitHub knows as the author. */
+  login?: string;
+  /** What the pull requests endpoint answers for this commit. */
+  pulls?: Record<string, unknown>[];
+}
+
 export interface Repository {
   default_branch: string;
+  /** Oldest first, on one line of history. */
+  commits?: Commit[];
   /** Tag name to commit. */
   tags?: Record<string, string>;
   releases?: GitHubRelease[];
@@ -116,7 +126,7 @@ export function startServer({
     idleTimeout: 0,
     async fetch(request) {
       const { method, headers } = request;
-      const { pathname, origin } = new URL(request.url);
+      const { pathname, origin, searchParams } = new URL(request.url);
       const path = decodeURIComponent(pathname);
       const token = headers.get("authorization")?.replace(/^Bearer /, "");
       const text = await request.text();
@@ -132,7 +142,7 @@ export function startServer({
       const failure = takeFailure(`${method} ${path}`);
       if (failure !== undefined) return answerWith(failure);
       return (
-        gitHub(state, recorded, origin) ??
+        gitHub(state, recorded, origin, searchParams) ??
         npm(state, recorded) ??
         json(501, { message: `The local server has no ${method} ${path}` })
       );
@@ -199,6 +209,7 @@ function gitHub(
   state: State,
   { method, path, token, body }: Recorded,
   origin: string,
+  query: URLSearchParams,
 ): Response | undefined {
   const [, name, rest = ""] =
     /^\/repos\/([^/]+\/[^/]+)(?:\/(.+))?$/.exec(path) ?? [];
@@ -224,6 +235,10 @@ function gitHub(
       full_name: name,
       default_branch: repository.default_branch,
     });
+  if (method === "GET") {
+    const found = commits(repository.commits ?? [], rest, query);
+    if (found) return found;
+  }
   if (method === "GET" && tag !== undefined)
     return tags[tag] ? json(200, asRef(tag)) : missing();
   if (method === "POST" && rest === "git/refs") {
@@ -261,6 +276,39 @@ function gitHub(
       : missing();
   }
   return undefined;
+}
+
+/** Answers a request about commits, or nothing if it is not one. */
+function commits(
+  all: Commit[],
+  rest: string,
+  query: URLSearchParams,
+): Response | undefined {
+  const upTo = (sha: string | null | undefined) =>
+    all.slice(0, all.findIndex((commit) => commit.sha === sha) + 1);
+  const page = (list: Commit[]) => {
+    const size = Number(query.get("per_page") ?? 30);
+    const start = (Number(query.get("page") ?? 1) - 1) * size;
+    return list
+      .slice(start, start + size)
+      .map(({ sha, login }) => ({ sha, author: login ? { login } : null }));
+  };
+
+  if (rest === "commits") {
+    const list = upTo(query.get("sha")).reverse();
+    return list.length > 0 ? json(200, page(list)) : missing();
+  }
+  const [, base, head] = /^compare\/(.+)\.\.\.(.+)$/.exec(rest) ?? [];
+  if (base !== undefined) {
+    const [before, after] = [upTo(base), upTo(head)];
+    return before.length > 0 && after.length > 0
+      ? json(200, { commits: page(after.slice(before.length)) })
+      : missing();
+  }
+  const [, sha] = /^commits\/([^/]+)\/pulls$/.exec(rest) ?? [];
+  if (sha === undefined) return undefined;
+  const commit = all.find((commit) => commit.sha === sha);
+  return commit ? json(200, commit.pulls ?? []) : missing();
 }
 
 /** Answers a request to the registry, or nothing if it is not one. */
