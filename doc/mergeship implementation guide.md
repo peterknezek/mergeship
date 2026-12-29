@@ -449,6 +449,7 @@ export interface Plan {
   sha: string;                // planned SHA
   branch: string;             // "main"
   repository: string;         // "owner/repo"
+  package: string | null;     // name on the registry; null when publishing is disabled
   compare_url?: string;
   created_at: string;         // ISO 8601
   heal: HealEntry[];          // unfinalized releases, oldest first; empty when none
@@ -491,6 +492,7 @@ Example:
   "sha": "9f2c1ab4d6e8f0a1b2c3d4e5f60718293a4b5c6d",
   "branch": "main",
   "repository": "owner/mocks-to-msw",
+  "package": "mocks-to-msw",
   "compare_url": "https://github.com/owner/mocks-to-msw/compare/v1.2.4...9f2c1ab",
   "created_at": "2026-12-29T14:00:00Z",
   "heal": [],
