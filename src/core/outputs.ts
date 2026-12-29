@@ -50,6 +50,11 @@ export function summary(
   return blocks.map((block) => `${block}\n\n`).join("");
 }
 
+/** The job summary of finalize, in Markdown. */
+export function finalizeSummary(tag: string, url: string): string {
+  return `# Released ${asMarkdown(tag)}\n\n[GitHub release](<${url}>)\n\n`;
+}
+
 function list(commits: ParsedCommit[]): string {
   const more = commits.length - MAX_LISTED;
   return [

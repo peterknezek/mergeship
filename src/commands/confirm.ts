@@ -1,0 +1,49 @@
+import { ExitCode, MergeshipError } from "./errors.ts";
+import type { Log } from "./log.ts";
+import type { PublishedPackage } from "./published.ts";
+
+/**
+ * Waits between the looks at the registry, in milliseconds. A version can take a moment to show
+ * up. If it takes longer, running finalize again is safe.
+ */
+const PAUSES = [1000, 2000, 4000, 8000];
+
+/** Refuses a version that the registry does not show, or that was built from another commit. */
+export async function confirmPublished(
+  published: PublishedPackage,
+  { version, sha }: { version: string; sha: string },
+  log: Log,
+): Promise<void> {
+  const name = `${published.name}@${version}`;
+  const refuse = (what: string, next: string) =>
+    new MergeshipError({ exitCode: ExitCode.invariant, what, next });
+
+  for (let looks = 0; ; looks++) {
+    const found = await published.find(version);
+    const source = found && (await published.sourceOf(found));
+    if (source === sha) {
+      log.info(`published     ${name}`);
+      return;
+    }
+    if (source !== undefined)
+      throw refuse(
+        `${name} was built from commit ${source}, not from the planned commit ${sha}.`,
+        "Find out how it was published. A tag on the planned commit would name the wrong source.",
+      );
+    const pause = PAUSES[looks];
+    if (pause !== undefined) {
+      log.info(`waiting       ${name} is not confirmed by the registry yet`);
+      await Bun.sleep(pause);
+      continue;
+    }
+    throw found
+      ? refuse(
+          `The registry does not say which commit ${name} was built from.`,
+          "Publish with `mergeship publish`, or run `mergeship stamp` first. If you are sure that this version was built from the planned commit, run finalize once with --no-verify-publish.",
+        )
+      : refuse(
+          `${name} is not on the registry.`,
+          "Check the job that publishes. If it succeeded, wait a minute and run finalize again.",
+        );
+  }
+}

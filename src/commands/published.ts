@@ -7,7 +7,9 @@ import {
   attestedCommit,
   type PublishedVersion,
   publishedVersions,
+  readEntry,
 } from "../core/registry.ts";
+import { parseStable, type Version } from "../core/semver.ts";
 import { printable } from "../core/text.ts";
 import { ExitCode, MergeshipError, remoteFailure } from "./errors.ts";
 import type { Platform } from "./platform.ts";
@@ -15,8 +17,12 @@ import type { Platform } from "./platform.ts";
 export type PublishedPackage = ReturnType<typeof openPackage>;
 
 /** The package in `root`, as the registry knows it. Refuses one that cannot be published. */
-export function openPackage(root: string, { registry, github }: Platform) {
-  const name = packageName(root);
+export function openPackage(root: string, platform: Platform) {
+  return openNamed(packageName(root), platform);
+}
+
+/** A package as the registry knows it, for a command that has no checkout. */
+export function openNamed(name: string, { registry, github }: Platform) {
   const npm = openRegistry(registry);
 
   async function ask<T>(question: (npm: Registry) => Promise<T>): Promise<T> {
@@ -36,6 +42,14 @@ export function openPackage(root: string, { registry, github }: Platform) {
   }
 
   return {
+    name,
+
+    /** One stable version, or undefined if the registry does not show it, or not yet. */
+    async find(version: string): Promise<PublishedVersion | undefined> {
+      const entry = await ask((npm) => npm.version(name, version));
+      return entry && readEntry(parseStable(version) as Version, entry);
+    },
+
     /** The stable versions, highest first. */
     async versions(): Promise<PublishedVersion[]> {
       return publishedVersions(await ask((npm) => npm.document(name)));
