@@ -10,6 +10,8 @@ for (const [args, named] of [
   [["release", "--version"], "release"],
   [["release", "--help"], "release"],
   [["help", "bogus"], "bogus"],
+  [["help", "plan", "extra"], "extra"],
+  [["--tag-prefix", "v", "plan", "--dry-run"], "--tag-prefix"],
 ] as const) {
   test(`usage error: mergeship ${args.join(" ")}`, () => {
     const result = mergeship(tempFolder(), ...args);
@@ -34,4 +36,22 @@ test("help and --version succeed anywhere", () => {
   const version = mergeship(tempFolder(), "--version");
   expect(version.exitCode).toBe(0);
   expect(version.stdout).toMatch(/^\d+\.\d+\.\d+\S*\n$/);
+});
+
+test("help for one command shows its flags", () => {
+  const help = mergeship(tempFolder(), "help", "plan");
+  expect(help.exitCode).toBe(0);
+  expect(help.stdout).toContain("--tag-prefix <prefix>");
+  expect(help.stdout).toContain("--json");
+  expect(mergeship(tempFolder(), "plan", "--help").stdout).toBe(help.stdout);
+});
+
+test("global flags are accepted before and after the command", () => {
+  const { path } = repo().commit("feat: a");
+  const elsewhere = tempFolder();
+  for (const args of [
+    ["--cwd", path, "plan", "--dry-run"],
+    ["plan", "--dry-run", "--cwd", path],
+  ])
+    expect(mergeship(elsewhere, ...args).stdout).toBe("1.0.0\n");
 });

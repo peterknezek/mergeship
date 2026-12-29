@@ -1,46 +1,95 @@
 #!/usr/bin/env bun
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { version as ownVersion } from "../package.json";
+import {
+  type Command,
+  type FlagValues,
+  type Result,
+  usageError,
+} from "./cli/command.ts";
+import { COMMANDS } from "./cli/commands.ts";
+import {
+  GLOBAL_FLAGS,
+  parseFlags,
+  ROOT_FLAGS,
+  refuseExtra,
+  splitCommand,
+} from "./cli/flags.ts";
+import { commandHelp, generalHelp } from "./cli/help.ts";
+import { type Output, openOutput } from "./cli/output.ts";
 import { ExitCode, MergeshipError } from "./commands/errors.ts";
-import { plan } from "./commands/plan.ts";
+import type { Log } from "./commands/log.ts";
+import { loadSettings } from "./commands/settings.ts";
 
-const HELP = `Usage:
-  mergeship plan --dry-run   Show the next version and how it was decided
-  mergeship help             Show this text
-  mergeship --version        Show the version of mergeship
+async function main(args: string[], log: Log): Promise<Result> {
+  if (args.includes("--quiet") && args.includes("--verbose"))
+    throw usageError("--quiet and --verbose cannot be used together.");
 
-Options:
-  --cwd <path>               Repository folder (default: current directory)
-  --tag-prefix <prefix>      Prefix of release tags (default: v)
-  --verbose                  Show a stack trace for an internal error`;
-
-function usageError(what: string): MergeshipError {
-  return new MergeshipError({
-    exitCode: ExitCode.usage,
-    what,
-    next: "Run `mergeship help` to see the commands and flags.",
-  });
+  const { command, rest } = splitCommand(args);
+  if (command === undefined) return withoutCommand(rest);
+  if (command === "help") {
+    const { positionals } = parseFlags(rest, GLOBAL_FLAGS);
+    const [topic, ...extra] = positionals;
+    refuseExtra(extra);
+    return help(topic === undefined ? undefined : find(topic));
+  }
+  return run(find(command), rest, log);
 }
 
-function parse(args: string[]) {
-  try {
-    return parseArgs({
-      args,
-      allowPositionals: true,
-      options: {
-        cwd: { type: "string", default: "." },
-        "dry-run": { type: "boolean", default: false },
-        "tag-prefix": { type: "string", default: "v" },
-        verbose: { type: "boolean", default: false },
-        help: { type: "boolean", short: "h", default: false },
-        version: { type: "boolean", default: false },
-      },
-    });
-  } catch (error) {
-    throw usageError((error as Error).message);
-  }
+function withoutCommand(args: string[]): Result {
+  const { values } = parseFlags(args, ROOT_FLAGS);
+  if (values.version)
+    return { text: ownVersion, json: { version: ownVersion } };
+  if (values.help) return help();
+  throw usageError("No command was given.");
+}
+
+function help(command?: Command): Result {
+  const text = command ? commandHelp(command) : generalHelp(COMMANDS);
+  return { text, json: { help: text } };
+}
+
+function find(name: string): Command {
+  const command = COMMANDS.find((command) => command.name === name);
+  if (!command) throw usageError(`Unknown command: ${name}`);
+  return command;
+}
+
+async function run(
+  command: Command,
+  args: string[],
+  log: Log,
+): Promise<Result> {
+  const { values, positionals } = parseFlags(args, {
+    ...command.flags,
+    ...GLOBAL_FLAGS,
+  });
+  const {
+    cwd: folder = ".",
+    config,
+    help: wantsHelp,
+  } = values as FlagValues<typeof GLOBAL_FLAGS>;
+  refuseExtra(positionals);
+  if (wantsHelp) return help(command);
+
+  const cwd = existingFolder(folder);
+  const settings = loadSettings({
+    cwd,
+    configFile: config === undefined ? undefined : resolve(config),
+    flags: settingFlags(command, values),
+    log,
+  });
+  return command.run({ cwd, settings, log }, values);
+}
+
+function settingFlags({ flags }: Command, values: FlagValues) {
+  return Object.entries(flags).flatMap(([name, { setting: key }]) => {
+    const value = values[name];
+    return key && value !== undefined
+      ? [{ name: `--${name}`, key, value }]
+      : [];
+  });
 }
 
 function existingFolder(path: string): string {
@@ -51,49 +100,29 @@ function existingFolder(path: string): string {
   return folder;
 }
 
-async function main(args: string[]): Promise<void> {
-  const { values, positionals } = parse(args);
-  const [command, extra] = positionals;
-
-  if (command !== undefined && command !== "plan" && command !== "help") {
-    throw usageError(`Unknown command: ${command}`);
+function report(error: unknown, output: Output): number {
+  if (error instanceof MergeshipError) {
+    output.error(indent(error.message));
+    return error.exitCode;
   }
-  if (extra !== undefined) throw usageError(`Unexpected argument: ${extra}`);
-  if (values.version) return console.log(ownVersion);
-  if (values.help || command === "help") return console.log(HELP);
-  if (command === undefined) throw usageError("No command was given.");
-  if (!values["dry-run"]) {
-    throw usageError(
-      "Writing plan files is not supported yet, so plan needs --dry-run.",
-    );
-  }
-
-  const version = await plan({
-    cwd: existingFolder(values.cwd),
-    tagPrefix: values["tag-prefix"],
-    log: (line) => console.error(line),
+  const { message, exitCode } = new MergeshipError({
+    exitCode: ExitCode.internal,
+    what: `Unexpected error: ${error instanceof Error ? error.message : error}`,
+    next: "This may be a bug in mergeship. Run again with --verbose and report the output.",
   });
-  if (version) console.log(version);
+  output.error(indent(message));
+  if (error instanceof Error && error.stack) output.debug(error.stack);
+  return exitCode;
 }
 
-function report(error: unknown, verbose: boolean): number {
-  const problem =
-    error instanceof MergeshipError
-      ? error
-      : new MergeshipError({
-          exitCode: ExitCode.internal,
-          what: `Unexpected error: ${error instanceof Error ? error.message : error}`,
-          next: "This may be a bug in mergeship. Run again with --verbose and report the output.",
-        });
-  console.error(`error: ${problem.message.replaceAll("\n", "\n       ")}`);
-  if (verbose && problem !== error)
-    console.error(error instanceof Error ? error.stack : error);
-  return problem.exitCode;
+function indent(message: string): string {
+  return message.replaceAll("\n", "\n       ");
 }
 
 const args = process.argv.slice(2);
+const output = openOutput(args, process.env);
 try {
-  await main(args);
+  output.result(await main(args, output));
 } catch (error) {
-  process.exitCode = report(error, args.includes("--verbose"));
+  process.exitCode = report(error, output);
 }

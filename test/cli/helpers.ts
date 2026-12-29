@@ -9,7 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const CLI = resolve(import.meta.dir, "../../src/cli.ts");
+/** The compiled binary under test, or undefined to run from source. */
+export const BINARY = process.env.MERGESHIP_BINARY
+  ? resolve(process.env.MERGESHIP_BINARY)
+  : undefined;
+const COMMAND = BINARY
+  ? [BINARY]
+  : [process.execPath, resolve(import.meta.dir, "../../src/cli.ts")];
 
 const folders: string[] = [];
 afterAll(() => {
@@ -66,7 +72,7 @@ export function mergeshipWith(
   cwd: string,
   ...args: string[]
 ): CliResult {
-  const result = Bun.spawnSync([process.execPath, CLI, ...args], {
+  const result = Bun.spawnSync([...COMMAND, ...args], {
     cwd,
     env: { ...cleanEnv(), ...env },
   });
@@ -75,6 +81,29 @@ export function mergeshipWith(
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
+}
+
+/** Runs mergeship in a pseudo-terminal and returns everything it shows. */
+export async function mergeshipInTerminal(
+  env: Record<string, string>,
+  cwd: string,
+  ...args: string[]
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let shown = "";
+  const closed = Promise.withResolvers<void>();
+  const child = Bun.spawn([...COMMAND, ...args], {
+    cwd,
+    env: { ...cleanEnv(), ...env },
+    terminal: {
+      data(_, chunk) {
+        shown += decoder.decode(chunk, { stream: true });
+      },
+      exit: () => closed.resolve(),
+    },
+  });
+  await Promise.all([child.exited, closed.promise]);
+  return shown;
 }
 
 /** Builds a real repository: `repo().commit("feat: a").tag("v1.0.0").commit("fix: b")`. */
