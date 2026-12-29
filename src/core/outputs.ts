@@ -50,6 +50,15 @@ export function summary(
   return blocks.map((block) => `${block}\n\n`).join("");
 }
 
+/** The job summary of publish, in Markdown. */
+export function publishSummary(
+  name: string,
+  { version, sha, already }: { version: string; sha: string; already: boolean },
+): string {
+  const was = already ? "Already published" : "Published";
+  return `# ${was}: ${asMarkdown(name)} ${version}\n\nBuilt from commit ${short(sha)}.\n\n`;
+}
+
 /** The job summary of finalize, in Markdown. */
 export function finalizeSummary(tag: string, url: string): string {
   return `# Released ${asMarkdown(tag)}\n\n[GitHub release](<${url}>)\n\n`;

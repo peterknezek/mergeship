@@ -1,5 +1,5 @@
 import type { Attestation } from "../core/registry.ts";
-import { type Answer, getJson, RequestFailed } from "./http.ts";
+import { type Answer, getJson, RequestFailed, writeJson } from "./http.ts";
 
 export interface RegistryOptions {
   /** Without a slash at the end. */
@@ -48,6 +48,26 @@ export function openRegistry({ url: base, token }: RegistryOptions) {
         attestations?: unknown;
       };
       return Array.isArray(attestations) ? attestations.map(decode) : [];
+    },
+
+    /**
+     * Trusted publishing: asks for a token for one package in return for an ID token, only to
+     * see whether the registry trusts the workflow. The package manager asks for its own.
+     */
+    async trusts(name: string, idToken: string): Promise<{ refused?: string }> {
+      const path = `-/npm/v1/oidc/token/exchange/package/${escaped(name)}`;
+      const url = `${base}/${path}`;
+      const accept = "application/json";
+      // Sending it twice only makes a second token, and nobody uses either.
+      const answer = await writeJson(
+        { method: "POST", url, token: idToken, accept },
+        async () => undefined,
+      );
+      const { status, json } = answer as Answer;
+      const { token, message } = Object(json);
+      if (status < 300 && typeof token === "string") return {};
+      const reason = typeof message === "string" ? `, ${message}` : "";
+      return { refused: `${status}${reason.slice(0, 300)}` };
     },
 
     /** Whether the registry accepts the token. */

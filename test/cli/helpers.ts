@@ -45,19 +45,29 @@ function remotes(url: string): Record<string, string> {
 }
 
 const SURROUNDINGS =
-  /^(GIT|GITHUB|GH|ACTIONS|RUNNER|NPM|NODE_AUTH)_|^(HTTPS?|ALL|NO)_PROXY$/i;
+  /^(GIT|GITHUB|GH|ACTIONS|RUNNER|NPM|PNPM|BUN|COREPACK|NODE|SIGSTORE|XDG)_|^(CI|HTTPS?_PROXY|ALL_PROXY|NO_PROXY)$|_TOKEN$/i;
+
+/** An empty home, so that no program finds a login or a setting of the developer. */
+const HOME = mkdtempSync(join(tmpdir(), "mergeship-home-"));
+process.on("exit", () => rmSync(HOME, { recursive: true, force: true }));
 
 /**
  * The developer's own git settings, tokens, and any surrounding git hook or CI job must not affect
  * a test.
  */
-function cleanEnv(): Record<string, string | undefined> {
+export function cleanEnv(): Record<string, string | undefined> {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !SURROUNDINGS.test(name)),
   );
   return {
     ...env,
     ...remotes(nothingPublished.url),
+    HOME,
+    USERPROFILE: HOME,
+    APPDATA: HOME,
+    LOCALAPPDATA: HOME,
+    // It is next to the installed npm, not in the home folder, and can hold a login too.
+    NPM_CONFIG_GLOBALCONFIG: join(HOME, "no-such-npmrc"),
     // A request to any other address goes to a proxy that does not exist, so it fails.
     HTTP_PROXY: "http://127.0.0.1:1",
     HTTPS_PROXY: "http://127.0.0.1:1",

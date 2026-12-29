@@ -72,8 +72,12 @@ async function run(
     "plan-dir": planDir,
     help: wantsHelp,
   } = values as FlagValues<typeof GLOBAL_FLAGS>;
-  refuseExtra(positionals);
+  const [argument = "", ...extra] =
+    command.argument === undefined ? ["", ...positionals] : positionals;
+  refuseExtra(extra);
   if (wantsHelp) return help(command);
+  if (command.argument !== undefined && argument === "")
+    throw usageError(`The ${command.argument} is missing.`);
 
   const cwd = await projectRoot(existingFolder(folder));
   const settings = loadSettings({
@@ -94,6 +98,7 @@ async function run(
       log,
     },
     values,
+    argument,
   );
 }
 

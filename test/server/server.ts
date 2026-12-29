@@ -65,6 +65,15 @@ export interface Failure {
   times?: number;
 }
 
+export interface Trusted {
+  /** The packages that trust the workflow. */
+  packages: string[];
+  /** What the ID token says about the workflow, such as `repository_visibility`. */
+  claims?: Record<string, unknown>;
+  /** What the registry answers when it is asked who can see the package. Default: not everyone. */
+  publicPackage?: boolean;
+}
+
 /** Plain data, so that it can also come from a JSON file. */
 export interface State {
   /** Package name to versions. */
@@ -73,6 +82,8 @@ export interface State {
   attestations?: Record<string, unknown>;
   /** The tokens the registry accepts. Without it, any token. */
   npmTokens?: string[];
+  /** Trusted publishing: who may exchange an ID token of GitHub for a token of the registry. */
+  trusted?: Trusted;
   /** `owner/repo` to repository. */
   github?: Record<string, Repository>;
   failures?: Failure[];
@@ -154,6 +165,7 @@ export function startServer({
         return answerWith(failure);
       const answer =
         gitHub(state, recorded, origin, searchParams) ??
+        trustedPublishing(state, recorded, searchParams) ??
         npm(state, recorded) ??
         json(501, { message: `The local server has no ${method} ${path}` });
       return failure === "lost" ? answerWith(502) : answer;
@@ -347,13 +359,45 @@ function commits(
   return commit ? json(200, commit.pulls ?? []) : missing();
 }
 
+/** Authorizes a request for an ID token, as ACTIONS_ID_TOKEN_REQUEST_TOKEN. */
+export const ID_REQUEST_TOKEN = "id-request-token";
+/** What the registry gives for the ID token of a trusted workflow. */
+export const EXCHANGED_TOKEN = "exchanged-token";
+
+/** Stands in for GitHub's ID token service, at `/id-token`, and the exchange on the registry. */
+function trustedPublishing(
+  { trusted }: State,
+  { method, path, token }: Recorded,
+  query: URLSearchParams,
+): Response | undefined {
+  const part = (content: object) =>
+    Buffer.from(JSON.stringify(content)).toString("base64url");
+  const idToken = (aud: string | null) =>
+    [part({ alg: "none" }), part({ ...trusted?.claims, aud }), "x"].join(".");
+
+  if (method === "GET" && path === "/id-token")
+    return trusted && token === ID_REQUEST_TOKEN
+      ? json(200, { value: idToken(query.get("audience")) })
+      : json(401, { message: "Unauthorized" });
+  const [, name] =
+    /^\/-\/npm\/v1\/oidc\/token\/exchange\/package\/(.+)$/.exec(path) ?? [];
+  if (method !== "POST" || name === undefined) return undefined;
+  if (token !== idToken("npm:127.0.0.1"))
+    return json(401, { message: "Invalid ID token" });
+  return trusted?.packages.includes(name)
+    ? json(201, { token: EXCHANGED_TOKEN })
+    : json(404, { message: "OIDC token exchange error - package not found" });
+}
+
 /** Answers a request to the registry, or nothing if it is not one. */
 function npm(
   state: State,
   { method, path, token, body }: Recorded,
 ): Response | undefined {
   const accepted =
-    token !== undefined && (state.npmTokens?.includes(token) ?? true);
+    token !== undefined &&
+    ((state.npmTokens?.includes(token) ?? true) ||
+      (state.trusted !== undefined && token === EXCHANGED_TOKEN));
   if (method === "GET" && path === "/-/whoami")
     return accepted
       ? json(200, { username: "octocat" })
@@ -364,6 +408,10 @@ function npm(
     const found = state.attestations?.[attested];
     return found ? json(200, found) : missing();
   }
+
+  // Without this, npm would ask for provenance, which needs the real Sigstore.
+  if (method === "GET" && /^\/-\/package\/.+\/visibility$/.test(path))
+    return json(200, { public: state.trusted?.publicPackage ?? false });
 
   const [, name, version] =
     /^\/((?:@[^/]+\/)?[^/@-][^/]*)(?:\/([^/]+))?$/.exec(path) ?? [];
