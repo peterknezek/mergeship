@@ -9,7 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const CLI = resolve(import.meta.dir, "../../src/cli.ts");
+/** The compiled binary under test, or undefined to run from source. */
+export const BINARY = process.env.MERGESHIP_BINARY
+  ? resolve(process.env.MERGESHIP_BINARY)
+  : undefined;
+const COMMAND = BINARY
+  ? [BINARY]
+  : [process.execPath, resolve(import.meta.dir, "../../src/cli.ts")];
 
 const folders: string[] = [];
 afterAll(() => {
@@ -66,7 +72,7 @@ export function mergeshipWith(
   cwd: string,
   ...args: string[]
 ): CliResult {
-  const result = Bun.spawnSync([process.execPath, CLI, ...args], {
+  const result = Bun.spawnSync([...COMMAND, ...args], {
     cwd,
     env: { ...cleanEnv(), ...env },
   });
