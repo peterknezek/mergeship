@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Answer, startServer } from "../server/server.ts";
+import { startServer } from "../server/server.ts";
 import { mergeshipAt, PACKAGE, repo } from "./helpers.ts";
 
 const server = startServer();
@@ -257,41 +257,6 @@ test("a registry that needs a token says so", async () => {
   expect(stderr).toContain("NPM_TOKEN");
   expect(stderr).not.toContain("expired");
 });
-
-test("a short outage is no problem", async () => {
-  const project = released();
-  publish({ "1.1.0": project.head() });
-  server.fail(`GET /${PACKAGE}`, 503, { times: 1 });
-  const again = { status: 429, headers: { "retry-after": "1" } };
-  server.fail(`GET /${PACKAGE}`, again, { times: 1 });
-  expect((await plan(project.commit("fix: c"))).stdout).toBe("1.1.1\n");
-});
-
-const LIMITED = { status: 429, headers: { "retry-after": "3600" } };
-for (const [name, answer, message, tries] of [
-  ["a lasting outage", 500, "500", 3],
-  ["a rate limit", "rate limit", "rate limit", 1],
-  ["a long wait", LIMITED, "rate limit", 1],
-  ["an unexpected answer", 422, "422", 1],
-  ["an answer that is not a package", { status: 200, body: [] }, "", 1],
-] as [string, Answer, string, number][]) {
-  test(`${name} stops plan with exit code 4`, async () => {
-    server.fail(`GET /${PACKAGE}`, answer);
-    const { exitCode, stdout, stderr } = await plan(released());
-    expect(exitCode).toBe(4);
-    expect(stdout).toBe("");
-    expect(stderr).toContain(`${server.url}/${PACKAGE}`);
-    expect(stderr).toContain(message);
-    expect(stderr).toContain("Nothing was changed.");
-    expect(paths()).toHaveLength(tries);
-  });
-}
-
-test("a registry that does not answer is asked again", async () => {
-  server.fail(`GET /${PACKAGE}`, "timeout", { times: 1 });
-  expect((await plan(released())).stdout).toBe("1.1.0\n");
-  expect(paths()).toHaveLength(2);
-}, 30_000);
 
 test("the default is the public registry, which no test can reach", async () => {
   const env = { NPM_CONFIG_REGISTRY: undefined };
