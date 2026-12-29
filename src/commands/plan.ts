@@ -8,7 +8,12 @@ import { type LastRelease, lastRelease, nextRelease } from "../core/version.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
-import { checkTagIsFree, checkVersionIsNew } from "./preflight.ts";
+import {
+  checkBranch,
+  checkConcurrency,
+  checkTagIsFree,
+  checkVersionIsNew,
+} from "./preflight.ts";
 import { openPackage, type PublishedPackage } from "./published.ts";
 import type { Settings } from "./settings.ts";
 
@@ -17,6 +22,8 @@ export interface PlanOptions {
   cwd: string;
   settings: Settings;
   platform: Platform;
+  /** Skips the checks that matter only for a real release. */
+  dryRun: boolean;
   log: Log;
 }
 
@@ -39,6 +46,7 @@ export async function plan({
   cwd,
   settings,
   platform,
+  dryRun,
   log,
 }: PlanOptions): Promise<PlanResult> {
   const prefix = settings.tag_prefix;
@@ -92,6 +100,10 @@ export async function plan({
   await checkTagIsFree(git, next.tag);
   await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
   await published?.checkToken();
+  if (!dryRun) {
+    await checkBranch(git, settings.branch, platform);
+    checkConcurrency(cwd, platform, log);
+  }
   return { released: true, ...next, ...decided };
 }
 

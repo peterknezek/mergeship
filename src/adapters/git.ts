@@ -61,6 +61,20 @@ export function openGit(cwd: string) {
       return (await run(args)).exitCode === 0;
     },
 
+    /** The branch that is checked out, or undefined for a detached commit. */
+    async currentBranch(): Promise<string | undefined> {
+      const { stdout } = await run(["symbolic-ref", "--short", "-q", "HEAD"]);
+      return stdout.toString().trim() || undefined;
+    },
+
+    /** The default branch of `origin`, if git knows it. A clone does, but not a CI checkout. */
+    async originBranch(): Promise<string | undefined> {
+      const head = "refs/remotes/origin/HEAD";
+      const { stdout } = await run(["symbolic-ref", "-q", head]);
+      const ref = stdout.toString().trim();
+      return ref.replace("refs/remotes/origin/", "") || undefined;
+    },
+
     async tagExists(name: string): Promise<boolean> {
       const { exitCode } = await run([
         "show-ref",
