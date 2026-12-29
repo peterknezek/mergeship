@@ -165,7 +165,7 @@ Without this, two merges can both plan `1.3.0`, and the second publish fails. Th
 
 The concurrency group does not cover one case: someone re-runs an old pipeline after a newer one has released. If run A planned `1.3.0` and failed, and run B then released `2.0.0`, the version `1.3.0` is still free, and publishing it would move npm's `latest` backwards.
 
-A plan is out of date once a higher release exists. Version 1 has one release branch, so any higher stable version on the registry counts. Preflight and `mergeship publish` both refuse an out-of-date plan. Nothing is lost, because the higher release already contains the older commits.
+A plan is out of date once a higher release exists. Version 1 has one release branch, so any higher stable version on the registry counts, and so does a release tag on a commit that contains the planned one. The tags are all there is to see with `registry = "none"`, where only preflight checks this. A higher tag on an unrelated line of history does not count. Preflight and `mergeship publish` both refuse an out-of-date plan. Nothing is lost, because the higher release already contains the older commits.
 
 ### How not to wire it
 
@@ -239,9 +239,10 @@ A commit is a revert if its type is `revert` or its header matches this pattern:
 ```
 
 - Any skip marker, and the space before it, is removed before matching, both from this header and from the headers it is compared with.
-- The optional number covers GitHub's revert button. Squash merging its pull request gives a header such as `Revert "feat: add glob support (#42)" (#43)`, where `#43` is the revert's own PR and the quoted header keeps the original number.
+- The optional number covers GitHub's revert button. It quotes the title of the pull request, which has no number, so squash merging gives a header such as `Revert "feat: add glob support" (#43)` for `feat: add glob support (#42)`. `#43` is the revert's own PR. `git revert` quotes the whole header with the original number.
 - The quoted header is recorded. For type `revert`, the subject is recorded instead.
-- If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button names the pull request instead of a SHA, so the header is often the only match available.
+- If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button writes `Reverts owner/repo#42` on a line of its own instead. That number is recorded too. The owner and the repository are ignored.
+- How a revert finds its commit is in [section 6](#reverts-inside-the-range).
 - Newer git versions write `Reapply "…"` for a revert of a revert. It is read as `Revert "Revert "…""`, so it follows the same rules.
 
 ### Skip marker
@@ -262,6 +263,7 @@ A commit whose header contains `[skip release]` or `[release skip]` (any letter 
 | `perf: cache resolved mocks` | type `perf` |
 | `docs: fix typo` | type `docs`, no release |
 | `Revert "feat: add glob support"` | revert |
+| `Revert "feat: add glob support" (#43)` | revert of `feat: add glob support` with any number, pr 43 |
 | `Revert "feat: add glob support (#42)" (#43)` | revert of `feat: add glob support (#42)`, pr 43 |
 | `fix: b [skip release]` | type `fix`, skipped |
 | `feat!: drop v1 [skip release]` | type `feat`, breaking, not skipped; warning |
@@ -315,7 +317,11 @@ The release bump is the highest bump of all commits in the range: major over min
 
 ### Reverts inside the range
 
-If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by SHA from `This reverts commit <sha>.`, and by exact header text when the SHA is missing.
+If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by the best clue that the revert gives:
+
+1. The SHA from `This reverts commit <sha>.` alone, if there is one.
+2. Otherwise the header. An exact match is preferred. Without one, the number at the end of the original header is left out of the comparison.
+3. If the body names a pull request (`Reverts #42`), a commit with that number in its header is preferred, and one with another number never matches. The header must match too.
 
 - Go through the reverts from newest to oldest, and pair each one with the newest earlier commit that matches and is not already paired. A revert of a revert then cancels the first revert and leaves the original commit in place.
 - Remove revert pairs before skipped commits. A revert marked `[skip release]` must still cancel the commit it reverts, or the notes would announce a change that is no longer there.
@@ -327,7 +333,7 @@ Example: `feat: add glob support` followed by its revert, plus `fix: typo in err
 A release exists once it is published, so the last release may not have a tag yet.
 
 1. List all tags. Keep those that start with the tag prefix (default `v`), whose remainder is a valid semver version without pre-release or build parts, and whose commit is an ancestor of the planned SHA.
-2. Unless publishing is disabled, list the versions on the registry. Keep stable versions whose `gitHead` is an ancestor of the planned SHA.
+2. Unless publishing is disabled, list the versions on the registry. Keep stable versions whose `gitHead` is an ancestor of the planned SHA. The list can be some minutes old, so add the version that the dist-tag `latest` names if it is missing ([research](../docs/research/npm-publish-metadata.md#caches)).
 3. Pick the highest version from both lists by semver order, not by date.
 
 A tag counts even if its version is not on the registry. mergeship never creates such a tag, but a project that migrates may have one, and semantic-release would count from it too.
@@ -408,7 +414,7 @@ Preflight exists so that problems stop the run in the first step, with a message
 | Full history is present | `git rev-parse --is-shallow-repository` is `false` | Error: tell the user to set `fetch-depth: 0` |
 | Tag does not exist yet | Look up `refs/tags/vX.Y.Z` | If it points at the planned SHA: treat the release as done, `released: false`. Otherwise error |
 | Version is free on the registry | `GET https://registry.npmjs.org/<name>` and look for the version | Error. A version built from this history would have been found as the last release, so this one was not |
-| Plan is not out of date | No higher stable version is on the registry | Error: a higher release exists (section 4) |
+| Plan is not out of date | No higher stable version is on the registry, and no higher release tag is on a later commit | Error: a higher release exists (section 4) |
 | Package is publishable | `package.json` has a `name` and is not `private: true` | Error, unless publishing is disabled |
 | Registry token is accepted | Only when a token is passed to plan: `GET /-/whoami` | Error: token expired or invalid |
 | Running on the release branch | Compare the ref with the configured branch | Error on any other branch, unless `--dry-run` |
@@ -823,7 +829,7 @@ How plan finds them:
 
 With no finalized release, nothing is healed. This keeps mergeship from tagging a project's old hand-published versions when it is adopted. The cost is that if the very first release fails to finalize, that job must be re-run by hand.
 
-If GitHub releases cannot be read, plan logs a warning and leaves healing to a later run.
+If GitHub releases cannot be read, plan logs a warning and heals nothing in this run. A new release still goes on. Finalizing it makes it the highest finalized release, so no later run looks at the older ones again. The warning therefore says so, names the published versions without a tag, and asks to run plan again before the release goes on. With nothing new to release, a later run looks again.
 
 Healed releases get default notes for their own commit range. Plan renders them, because finalize has no checkout. The notes command is not run for a healed release.
 
@@ -896,7 +902,7 @@ error: npm rejected the publish of mocks-to-msw@1.3.0 (403 Forbidden).
 
 - Do not roll back by deleting a tag or unpublishing a version. The design avoids needing rollback; a cleanup step that itself can fail makes things worse.
 - Do not retry a publish automatically more than the confirm loop in section 9. A second upload attempt after an ambiguous failure can itself fail with “version exists”; the idempotency check on re-run handles that case properly.
-- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal, which a later run repeats.
+- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal. A later run repeats that only if nothing new was released in between (section 10).
 
 ## 12. GitHub Actions
 
@@ -1162,7 +1168,7 @@ Global flags can stand before or after the command, and the flags of a command o
 | Code | Meaning | Examples |
 | --- | --- | --- |
 | 0 | Success, including “no release” and “already done” | No releasable commits; tag already exists on the planned SHA |
-| 1 | Unexpected internal error | A bug; prints a stack trace with `--verbose` |
+| 1 | Unexpected internal error | A bug; prints a stack trace with `--verbose`, and does not claim that nothing was changed |
 | 2 | Usage or configuration error | Unknown flag; invalid config key; shallow clone; the project names another registry |
 | 3 | Preflight or identity check failed | Token rejected; version taken by unrelated history; not on the release branch; workflow not trusted by the registry |
 | 4 | Remote operation failed | Registry or GitHub API error after retries |
@@ -1182,7 +1188,7 @@ Global flags can stand before or after the command, and the flags of a command o
 | `GITHUB_SERVER_URL` | plan, finalize | Address of GitHub for links and provenance |
 | `GITHUB_API_URL` | all, and the installer | Address of the GitHub API. Set by Actions; overridden in tests |
 | `NPM_CONFIG_REGISTRY` | plan, publish, finalize | Address of the registry. Defaults to the public npm registry; overridden in tests |
-| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan, publish, finalize | Registry token when not using trusted publishing, and to read a restricted package. `NPM_TOKEN` wins |
+| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan, publish, finalize | Registry token when not using trusted publishing, and to read a restricted package. `NPM_TOKEN` wins. `XXXXX-XXXXX-XXXXX-XXXXX` counts as no token, because `actions/setup-node` before version 7 exports it as `NODE_AUTH_TOKEN` when it gets a `registry-url` and no token |
 | `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` | publish | Trusted publishing and provenance. Set by Actions with `id-token: write` |
 | `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` | plan, publish, finalize | Outputs and the job summary |
 | `NO_COLOR`, `CI` | all | Output formatting |
@@ -1410,7 +1416,7 @@ The installer sends its GitHub API requests to `GITHUB_API_URL`, as the CLI does
 
 If it succeeds, GitHub’s signature shows that a run of that workflow, for that commit, attested exactly this file. It does not show that the source is harmless, that the workflow attested the right file, or that the tag still points where it did when the release was made. All values except the commit are constants or come from `uses:`, and the repository must be written there with the same capital letters as on GitHub.
 
-So the release workflow of mergeship **must** be `.github/workflows/release.yml`, run on `main` for the commit it releases, attest every binary itself (not in a reusable workflow), and use GitHub’s runners. Otherwise no released binary is accepted.
+So the release workflow of mergeship **must** be `.github/workflows/release.yml`, run on `main` for the commit it releases, attest every binary itself (in a job of its own, but not in a reusable workflow), and use GitHub’s runners. Otherwise no released binary is accepted.
 
 The checksum protects against a corrupted download. The attestation protects against a replaced release asset. Both must pass on GitHub-hosted runners: without `gh`, for example in a container, the job stops there. On a self-hosted runner without `gh`, the installer warns and continues with the checksum only, unless `require-attestation: true` is set.
 
@@ -1432,7 +1438,7 @@ The checksum protects against a corrupted download. The attestation protects aga
 The release workflow of mergeship is the quick-start workflow plus a build matrix:
 
 1. `plan` on push to `main`.
-2. `build`: compile and test all five binaries from the planned SHA, each on a runner of its own platform, and upload them as workflow artifacts with attestations.
+2. `build`: compile and test all five binaries from the planned SHA, each on a runner of its own platform, and upload them as workflow artifacts. Then a separate job without a checkout attests all of them. An attestation needs `id-token: write`, and npm trusts every ID token of this workflow file. So no job that runs project code, except publish, may have that permission. The installer accepts the attestation the same, because it checks the workflow file and not the job.
 3. `publish`: publish the npm package under the planned version.
 4. `finalize`: create the tag and the release. A follow-up step uploads the binaries and `checksums.txt` as release assets.
 5. `move-major-tag`: point `v1` at the new tag.

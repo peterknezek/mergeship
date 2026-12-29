@@ -81,9 +81,82 @@ test("a published version without a tag is the last release", async () => {
   const { stdout, stderr } = await plan(project.commit("fix: c"));
   expect(stdout).toBe("1.1.1\n");
   expect(stderr).toContain("last release  v1.1.0 (1 commit ago, not tagged)");
-  // One request is enough, because every version has a gitHead.
-  expect(paths()).toEqual([`/${PACKAGE}`]);
+  // No more requests are needed, because every version has a gitHead.
+  expect(paths()).toEqual([`/${PACKAGE}`, DIST_TAGS]);
 });
+
+const DIST_TAGS = `/-/package/${PACKAGE}/dist-tags`;
+
+/** Publishes these versions, of which the cached document does not show the last one yet. */
+function publishStale(gitHeads: Record<string, string | undefined>) {
+  publish(gitHeads);
+  const newest = Object.keys(gitHeads).at(-1) as string;
+  server.reset({ ...server.state, stale: { [PACKAGE]: [newest] } });
+}
+
+test("a version that the cached document lacks is the last release", async () => {
+  const project = released();
+  publishStale({ "1.0.0": ELSEWHERE, "1.1.0": project.head() });
+  const { stdout, stderr } = await plan(project.commit("fix: c"));
+  expect(stdout).toBe("1.1.1\n");
+  expect(stderr).toContain("last release  v1.1.0");
+});
+
+test("the first release is found although the package looks unpublished", async () => {
+  const project = repo().commit("feat: a");
+  publishStale({ "1.0.0": project.head() });
+  const { stdout } = await plan(project.commit("fix: b"));
+  expect(stdout).toBe("1.0.1\n");
+});
+
+test("a higher version that the cached document lacks makes a plan out of date", async () => {
+  const project = released();
+  const old = project.head();
+  publishStale({
+    "1.0.0": ELSEWHERE,
+    "2.0.0": project.commit("feat!: c").head(),
+  });
+  const { exitCode, stderr } = await plan(project.checkout(old));
+  expect(exitCode).toBe(3);
+  expect(stderr).toContain(
+    "2.0.0 is already released and contains its commits",
+  );
+});
+
+test("a new version that the registry only names stops plan", async () => {
+  const project = released();
+  publishStale({ "1.0.0": ELSEWHERE, "1.1.0": project.head() });
+  server.fail(`GET /${PACKAGE}/1.1.0`, 404);
+  const { exitCode, stdout, stderr } = await plan(project.commit("fix: c"));
+  expect(exitCode).toBe(4);
+  expect(stdout).toBe("");
+  expect(stderr).toContain("names 1.1.0 as the latest version");
+  expect(stderr).toContain("Nothing was changed.");
+});
+
+for (const answer of [400, 401, 404, 405, 501]) {
+  test(`a registry that answers ${answer} for the dist-tags still works`, async () => {
+    const project = released();
+    publish({ "1.1.0": project.head() });
+    server.fail(`GET ${DIST_TAGS}`, answer);
+    const { stdout, stderr } = await plan(project.commit("fix: c"));
+    expect(stdout).toBe("1.1.1\n");
+    expect(stderr).toContain("cannot be checked for newer versions");
+    expect(stderr).not.toContain("warning:");
+  });
+}
+
+for (const latest of ["2.0.0-rc.1", "next", 7]) {
+  test(`${latest} as the latest version is not looked at`, async () => {
+    const project = released();
+    publish({ "1.1.0": project.head() });
+    const answer = { status: 200, body: { latest } };
+    server.fail(`GET ${DIST_TAGS}`, answer);
+    const { stdout } = await plan(project.commit("fix: c"));
+    expect(stdout).toBe("1.1.1\n");
+    expect(paths()).toHaveLength(2);
+  });
+}
 
 test("without gitHead, the provenance attestation names the commit", async () => {
   const project = released();
@@ -243,11 +316,36 @@ test("accepts a good token, and checks none if there is none", async () => {
   server.reset({ npmTokens: [TOKEN] });
   const good = await plan(released(), { NPM_TOKEN: TOKEN });
   expect(good.stdout).toBe("1.1.0\n");
-  expect(server.requests.map(({ token }) => token)).toEqual([TOKEN, TOKEN]);
+  expect(server.requests.map(({ token }) => token)).toEqual([
+    TOKEN,
+    TOKEN,
+    TOKEN,
+  ]);
   server.reset();
   // GitHub Actions passes a secret that does not exist as an empty value.
   expect((await plan(released(), { NPM_TOKEN: "" })).exitCode).toBe(0);
-  expect(paths()).toEqual([`/${PACKAGE}`]);
+  expect(paths()).toEqual([`/${PACKAGE}`, DIST_TAGS]);
+});
+
+// actions/setup-node exports it if it is given a registry and no token.
+for (const variable of ["NPM_TOKEN", "NODE_AUTH_TOKEN"]) {
+  test(`the placeholder of actions/setup-node in ${variable} is no token`, async () => {
+    server.reset({ npmTokens: [TOKEN] });
+    const placeholder = { [variable]: "XXXXX-XXXXX-XXXXX-XXXXX" };
+    const { exitCode, stdout } = await plan(released(), placeholder);
+    expect(exitCode).toBe(0);
+    expect(stdout).toBe("1.1.0\n");
+    expect(server.requests.some(({ token }) => token)).toBe(false);
+  });
+}
+
+test("a token is found next to the placeholder of actions/setup-node", async () => {
+  server.reset({ npmTokens: [TOKEN] });
+  await plan(released(), {
+    NPM_TOKEN: "XXXXX-XXXXX-XXXXX-XXXXX",
+    NODE_AUTH_TOKEN: TOKEN,
+  });
+  expect(server.requests.at(-1)?.token).toBe(TOKEN);
 });
 
 test("a registry that needs a token says so", async () => {
@@ -280,4 +378,42 @@ test("a password in the registry's address is not printed", async () => {
   expect(exitCode).toBe(4);
   expect(stderr).toContain("127.0.0.1:1");
   expect(stderr).not.toContain("hunter2");
+});
+
+/** Publishing is disabled, so only the tags tell what was released. */
+function unpublished() {
+  const project = released();
+  const config = '[publish]\nregistry = "none"\n';
+  writeFileSync(join(project.path, "mergeship.toml"), config);
+  return project;
+}
+
+for (const newer of ["v2.0.0", "v1.1.0"]) {
+  test(`without a registry, refuses an old plan after ${newer} was tagged`, async () => {
+    const project = unpublished();
+    const old = project.head();
+    project.commit("feat!: c").tag(newer).commit("fix: d");
+    const { exitCode, stdout, stderr } = await plan(project.checkout(old));
+    expect(exitCode).toBe(3);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      `1.1.0 was not published because ${newer.slice(1)} is already released and contains its commits.`,
+    );
+    expect(stderr).toContain("No action is needed.");
+  });
+}
+
+test("a higher tag on an unrelated line of history does not block", async () => {
+  const project = unpublished();
+  project.checkout("-b", "other", "v1.0.0").commit("feat!: c").tag("v2.0.0");
+  const { exitCode, stdout } = await plan(project.checkout("main"));
+  expect(exitCode).toBe(0);
+  expect(stdout).toBe("1.1.0\n");
+});
+
+test("a later tag that is no release tag does not block", async () => {
+  const project = unpublished();
+  const old = project.head();
+  project.commit("docs: c").tag("v9").tag("other-v2.0.0").tag("v2.0.0-rc.1");
+  expect((await plan(project.checkout(old))).stdout).toBe("1.1.0\n");
 });

@@ -32,6 +32,7 @@ These are known limits, and not problems to report:
 
 - Your build and its dependencies run in the job that can publish. They can misuse that permission. They cannot write to the repository.
 - The notes command is not in a sandbox. It runs in the plan job with that job's permissions.
+- `bunx mergeship`, and running from source, start Bun in the current folder. Bun reads `.env` and `bunfig.toml` there first, so a `preload` of the project runs before mergeship does. The binaries, which the actions use, ignore both files. A binary that reads one of them is a problem to report.
 - On a self-hosted runner without the GitHub CLI, only the checksum is checked, unless you set `require-attestation`.
 
 The [security model](doc/mergeship%20implementation%20guide.md#15-security-model) has the details.

@@ -7,7 +7,8 @@ export interface Tag {
   sha: string;
 }
 
-export interface LastRelease {
+/** A release that exists, with the commit it was built from. */
+export interface Release {
   version: Version;
   tag: string;
   sha: string;
@@ -20,16 +21,8 @@ export interface NextRelease {
 
 const FIRST_VERSION: Version = [1, 0, 0];
 
-/** Picks the highest release tag. `tags` must all be in the planned SHA's history. */
-export function lastRelease(
-  tags: Tag[],
-  prefix: string,
-): LastRelease | undefined {
-  return releaseTags(tags, prefix)[0];
-}
-
 /** Picks the release tags, highest first. */
-export function releaseTags(tags: Tag[], prefix: string): LastRelease[] {
+export function releaseTags(tags: Tag[], prefix: string): Release[] {
   return tags
     .flatMap(({ name, sha }) => {
       const version = name.startsWith(prefix)

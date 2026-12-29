@@ -3,7 +3,7 @@ import { readDataFile } from "../adapters/data-file.ts";
 import { readText, removeFile, writeText } from "../adapters/files.ts";
 import { readPlan } from "../core/plan.ts";
 import type { Plan } from "../core/schema.ts";
-import { printable } from "../core/text.ts";
+import { printable, reason } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 
 /** The files that carry a plan from one job to the next. */
@@ -75,8 +75,4 @@ export function openPlanDir(folder: string) {
       }
     },
   };
-}
-
-function reason(error: unknown): string {
-  return printable((error as Error).message);
 }

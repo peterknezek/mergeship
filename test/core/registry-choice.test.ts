@@ -13,9 +13,17 @@ const choice = (files: ProjectFiles, name = "@octo/cat", registry = NPM) =>
     registry,
     variable: (name) => ({ HOST: "npm.example.com", SAME: NPM })[name],
   });
+/** A general setting, which can be meant only for installs. */
 const found = (source: string, address: string = OTHER) => ({
   source,
   address,
+  general: true,
+});
+/** A setting for the scope or for publishing. */
+const foundSpecial = (source: string, address: string = OTHER) => ({
+  source,
+  address,
+  general: false,
 });
 
 for (const [name, files, expected] of [
@@ -63,7 +71,11 @@ for (const [name, files, expected] of [
     { npmrc: `[x]\nregistry=${OTHER}` },
     undefined,
   ],
-  ["npmrc, scope", { npmrc: `@octo:registry='${OTHER}'` }, found(".npmrc")],
+  [
+    "npmrc, scope",
+    { npmrc: `@octo:registry='${OTHER}'` },
+    foundSpecial(".npmrc"),
+  ],
   ["npmrc, another scope", { npmrc: `@hub:registry=${OTHER}` }, undefined],
   [
     "npmrc, variable",
@@ -94,17 +106,17 @@ for (const [name, files, expected] of [
   [
     "publishConfig",
     { manifest: { publishConfig: { registry: OTHER } } },
-    found("`publishConfig` in package.json"),
+    foundSpecial("`publishConfig` in package.json"),
   ],
   [
     "publishConfig, scope",
     { manifest: { publishConfig: { "@octo:registry": OTHER } } },
-    found("`publishConfig` in package.json"),
+    foundSpecial("`publishConfig` in package.json"),
   ],
   [
     "publishConfig, not text",
     { manifest: { publishConfig: { registry: 1 } } },
-    found("`publishConfig` in package.json", "1"),
+    foundSpecial("`publishConfig` in package.json", "1"),
   ],
   [
     "publishConfig wins over a mirror for installs",
@@ -120,7 +132,7 @@ for (const [name, files, expected] of [
       manifest: { publishConfig: { registry: NPM } },
       npmrc: `@octo:registry=${OTHER}`,
     },
-    found(".npmrc"),
+    foundSpecial(".npmrc"),
   ],
 
   [
@@ -136,12 +148,12 @@ for (const [name, files, expected] of [
   [
     "bunfig, scope",
     { bunfig: { install: { scopes: { octo: OTHER } } } },
-    found("bunfig.toml"),
+    foundSpecial("bunfig.toml"),
   ],
   [
     "bunfig, scope with @",
     { bunfig: { install: { scopes: { "@octo": { url: OTHER } } } } },
-    found("bunfig.toml"),
+    foundSpecial("bunfig.toml"),
   ],
   [
     "bunfig, only a token",
@@ -161,7 +173,7 @@ for (const [name, files, expected] of [
   [
     "pnpm, scope",
     { pnpmWorkspace: { registries: { "@octo": OTHER } } },
-    found("pnpm-workspace.yaml"),
+    foundSpecial("pnpm-workspace.yaml"),
   ],
 ] as [string, ProjectFiles, unknown][]) {
   test(`the registry in the project's settings: ${name}`, () => {

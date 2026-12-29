@@ -26,6 +26,24 @@ export function openGit(cwd: string) {
     return stdout.toString();
   }
 
+  async function tags(filter: string): Promise<Tag[]> {
+    // For an annotated tag, *objectname is the commit behind the tag object.
+    const format = "%(refname:strip=2)%00%(objectname)%00%(*objectname)";
+    const lines = await read([
+      "for-each-ref",
+      filter,
+      `--format=${format}`,
+      "refs/tags",
+    ]);
+    return lines
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [name = "", object = "", commit] = line.split("\0");
+        return { name, sha: commit || object };
+      });
+  }
+
   return {
     /** The top folder of the working copy that contains `cwd`, if there is one. */
     async root(): Promise<string | undefined> {
@@ -119,23 +137,10 @@ export function openGit(cwd: string) {
     },
 
     /** Tags whose commit is `sha` or one of its ancestors. */
-    async tagsMergedInto(sha: string): Promise<Tag[]> {
-      // For an annotated tag, *objectname is the commit behind the tag object.
-      const format = "%(refname:strip=2)%00%(objectname)%00%(*objectname)";
-      const lines = await read([
-        "for-each-ref",
-        `--merged=${sha}`,
-        `--format=${format}`,
-        "refs/tags",
-      ]);
-      return lines
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => {
-          const [name = "", object = "", commit] = line.split("\0");
-          return { name, sha: commit || object };
-        });
-    },
+    tagsMergedInto: (sha: string) => tags(`--merged=${sha}`),
+
+    /** Tags whose commit is `sha` or has it as an ancestor. */
+    tagsContaining: (sha: string) => tags(`--contains=${sha}`),
 
     /**
      * Commits reachable from `to` but not from `from`, oldest first. A rebase leaves out merge

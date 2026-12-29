@@ -47,7 +47,7 @@ This table compares the default rules of semantic-release 26.0.3 with mergeship.
 | `[skip release]` on a breaking change | Skipped | Ignored, with a warning: a major version |
 | `[skip release]` below the first line | Skipped | Ignored. Only the first line counts |
 | `[skip release]` on the revert of an unreleased commit | The reverted commit still counts | The two cancel each other out |
-| Revert without `This reverts commit <sha>.`, such as from GitHub's revert button | Ignored. An unreleased commit still counts | Found by its first line. The two cancel each other out, or a released commit gives a patch |
+| Revert without `This reverts commit <sha>.`, such as from GitHub's revert button | Ignored. An unreleased commit still counts | Found by its first line, with or without the number of the pull request. The two cancel each other out, or a released commit gives a patch |
 | Revert with that line, and with a pull request number added by GitHub | The reverted commit still counts | The two cancel each other out |
 | `Reapply "…"`, which newer git writes to revert a revert | Not recognised | A revert like any other: the first commit counts again |
 | Revert with a scope, such as `revert(api): …` | Ignored | A revert like any other |

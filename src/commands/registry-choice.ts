@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { readDataFile } from "../adapters/data-file.ts";
 import { otherRegistry } from "../core/registry-choice.ts";
-import { printable } from "../core/text.ts";
+import { printable, withoutLogin } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Platform } from "./platform.ts";
 
@@ -36,13 +36,11 @@ export function checkRegistry(
   );
   if (!other) return;
   const address = printable(other.address);
+  const own = withoutLogin(registry.url);
+  const setting = `"publishConfig": { "registry": "${own}/" }`;
   throw new MergeshipError({
     exitCode: ExitCode.usage,
-    what: `${other.source} names the registry ${address} for ${name}, but mergeship uses ${withoutLogin(registry.url)}.`,
-    next: `To use the registry of the project, set NPM_CONFIG_REGISTRY to it in every job. Otherwise correct ${other.source}.`,
+    what: `${other.source} names the registry ${address} for ${name}, but mergeship uses ${own}.`,
+    next: `To use the registry of the project, set NPM_CONFIG_REGISTRY to it in every job. ${other.general ? `If the project only installs from there and publishes to ${own}, add ${setting} to package.json.` : `Otherwise correct ${other.source}.`}`,
   });
-}
-
-function withoutLogin(address: string): string {
-  return address.replace(/\/\/[^/]*@/, "//");
 }

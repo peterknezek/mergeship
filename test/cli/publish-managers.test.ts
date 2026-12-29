@@ -82,6 +82,26 @@ for (const manager of MANAGERS) {
     });
   }
 
+  for (const name of [NAME, "cat"])
+    real(
+      `${manager} publishes ${name} past a mirror for installs`,
+      async () => {
+        const mirror = `${elsewhere.url}/`;
+        const made = project(
+          manager,
+          { name, publishConfig: { registry: `${server.url}/` } },
+          {
+            ".npmrc": `registry=${mirror}\n`,
+            "bunfig.toml": `[install]\nregistry = "${mirror}"\n`,
+          },
+        );
+        const { exitCode } = await publishAt(server, made, PLAIN);
+        expect(exitCode).toBe(0);
+        expect(uploads(server)).toHaveLength(1);
+        expect(elsewhere.requests).toEqual([]);
+      },
+    );
+
   real(`${manager} does not send a failed upload again`, async () => {
     server.fail(`PUT /${NAME}`, 503);
     const { exitCode, stderr } = await publishAt(server, project(manager));
@@ -160,3 +180,31 @@ for (const manager of MANAGERS) {
     },
   );
 }
+
+test.skipIf(isMissing("npm", FIRST_TRUSTED.npm))(
+  "trusted publishing works after actions/setup-node with a registry",
+  async () => {
+    const claims = { repository_visibility: "private" };
+    server.reset({ npmTokens: [], trusted: { packages: [NAME], claims } });
+    const npmrc = join(tempFolder(), ".npmrc");
+    const login = `${server.url.replace("http:", "")}/:_authToken`;
+    writeFileSync(
+      npmrc,
+      `${login}=\${NODE_AUTH_TOKEN}\nregistry=${server.url}/\n`,
+    );
+    const { exitCode } = await publishAt(
+      server,
+      project("npm"),
+      ["--version", VERSION],
+      {
+        ...trustedJob(server),
+        NPM_CONFIG_USERCONFIG: npmrc,
+        NODE_AUTH_TOKEN: "XXXXX-XXXXX-XXXXX-XXXXX",
+      },
+    );
+    expect(exitCode).toBe(0);
+    expect(uploads(server).map(({ token }) => token)).toEqual([
+      EXCHANGED_TOKEN,
+    ]);
+  },
+);

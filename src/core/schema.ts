@@ -17,8 +17,8 @@ export interface ParsedCommit {
   breaking: boolean;
   /** What the breaking change footers say. */
   breakingNote?: string;
-  /** Which commit this one reverts. Headers are compared without skip markers. */
-  revert?: { sha?: string; header: string };
+  /** Which commit this one reverts: its SHA, its pull request and its header, as far as given. */
+  revert?: { sha?: string; pr?: number; header: string };
   /** Marked to be left out of the bump and the notes, and not breaking. */
   skip: boolean;
   /** The pull request, from the number at the end of the header. */

@@ -1,0 +1,19 @@
+# Refuses a pull request that adds a dependency or an action with a known security problem.
+# GitHub does not read bun.lock, so it sees only the dependencies in package.json and the actions
+# in the workflows.
+#
+# GitHub offers this free of charge only for public repositories, so it is skipped until then.
+name: Dependency review
+
+on: pull_request
+
+permissions: {}
+
+jobs:
+  review:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

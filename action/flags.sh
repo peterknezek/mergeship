@@ -16,7 +16,8 @@ switch() {
     "$4") flags+=("$1") ;;
     true | false) ;;
     *)
-      echo "error: The input $2 must be true or false." >&2
+      printf 'error: %s\n       %s\n' "The input $2 must be true or false." \
+        'mergeship was not run. Correct the workflow.' >&2
       exit 2
       ;;
   esac

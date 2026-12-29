@@ -25,7 +25,7 @@ export interface GitHubRelease {
 }
 
 /** What is written to a GitHub release. */
-export interface ReleaseContent {
+export interface GitHubReleaseContent {
   tag: string;
   notes: string;
   make_latest: string;
@@ -69,11 +69,13 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
     return object.sha;
   }
 
-  /** The published GitHub release of a tag. A draft does not count. */
-  async function releaseOf(tag: string): Promise<GitHubRelease | undefined> {
+  /** The GitHub release of a tag. A draft does not count. */
+  async function gitHubReleaseOf(
+    tag: string,
+  ): Promise<GitHubRelease | undefined> {
     const path = `releases/tags/${encodeURIComponent(tag)}`;
     const found = await find(path);
-    return found && asRelease(`${base}/${path}`, found);
+    return found && asGitHubRelease(`${base}/${path}`, found);
   }
 
   async function list(path: string, field?: string): Promise<unknown[]> {
@@ -108,7 +110,7 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
     },
 
     tagCommit,
-    releaseOf,
+    gitHubReleaseOf,
 
     /** Whether a commit is the head of a branch or one of its ancestors. */
     async isOnBranch(sha: string, branch: string): Promise<boolean> {
@@ -120,7 +122,7 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
     },
 
     /** Whether there is any GitHub release. Counts drafts, but only if the token may see them. */
-    async hasReleases(): Promise<boolean> {
+    async hasGitHubReleases(): Promise<boolean> {
       return (await list("releases?per_page=1")).length > 0;
     },
 
@@ -144,7 +146,9 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
     },
 
     /** Creates the GitHub release of a tag that exists. */
-    async createRelease(content: ReleaseContent): Promise<GitHubRelease> {
+    async createGitHubRelease(
+      content: GitHubReleaseContent,
+    ): Promise<GitHubRelease> {
       const { tag, notes, make_latest } = content;
       // Without target_commitish. GitHub ignores it if the tag exists, but may ask for the
       // permission to change workflows because of it, which GITHUB_TOKEN cannot have.
@@ -155,12 +159,15 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
         draft: false,
         make_latest,
       };
-      const look = () => releaseOf(tag);
+      const look = () => gitHubReleaseOf(tag);
       const answer = await send("POST", "releases", body, look);
       if ("found" in answer) return answer.found;
       const url = `${base}/releases`;
       if (answer.status === 201)
-        return asRelease(url, answer.json, { method: "POST", unclear: true });
+        return asGitHubRelease(url, answer.json, {
+          method: "POST",
+          unclear: true,
+        });
       const there = answer.status === 422 ? await look() : undefined;
       if (there !== undefined) return there;
       throw refused("POST", url, answer);
@@ -168,19 +175,19 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
 
     /** Gives notes to a GitHub release that has none. */
     async addNotes(
-      release: GitHubRelease,
-      { tag, notes, make_latest }: ReleaseContent,
+      page: GitHubRelease,
+      { tag, notes, make_latest }: GitHubReleaseContent,
     ): Promise<GitHubRelease> {
-      const path = `releases/${release.id}`;
+      const path = `releases/${page.id}`;
       const body = { body: notes, make_latest };
       const answer = await send("PATCH", path, body, async () => {
-        const found = await releaseOf(tag);
+        const found = await gitHubReleaseOf(tag);
         return found?.body.trim() ? found : undefined;
       });
       if ("found" in answer) return answer.found;
       if (answer.status !== 200)
         throw refused("PATCH", `${base}/${path}`, answer);
-      return { ...release, body: notes };
+      return { ...page, body: notes };
     },
 
     /** The login that the token belongs to. Only GraphQL tells it for the token of a job. */
@@ -239,7 +246,7 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
   };
 }
 
-function asRelease(
+function asGitHubRelease(
   address: string,
   json: unknown,
   details?: { method: string; unclear: boolean },

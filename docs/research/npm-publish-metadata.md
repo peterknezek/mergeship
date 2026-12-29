@@ -20,7 +20,7 @@ Every claim carries one of these labels:
 
 This is the one rule for tickets 08, 10, 11 and 12. It gives a version's **source commit**: a commit SHA, or *unknown*, or a failure.
 
-1. Read the version's entry from the full registry document. Never use the abbreviated one (`Accept: application/vnd.npm.install-v1+json`), which has no `gitHead`.
+1. Read the version's entry from the full registry document, and check with the dist-tags that the document has the [newest version](#caches). Never use the abbreviated one (`Accept: application/vnd.npm.install-v1+json`), which has no `gitHead`.
 2. **`gitHead` is a full lowercase SHA** (40 or 64 hex characters): that is the source commit. Stop. Do not fetch the attestation, and do not compare the two.
 3. **`gitHead` is missing, empty or malformed**, and `dist.attestations.provenance.predicateType` is `https://slsa.dev/provenance/v1`: read the [attestation](#reading-the-attestation). If it passes every check there, its `gitCommit` is the source commit.
 4. **Anything else is unknown.** Never guess from the publish time, the version number or a tag.
@@ -41,9 +41,37 @@ An unknown version can never be overwritten or undercut: the existing "version i
 
 ### Keeping it cheap
 
-- Plan needs one request for the full document. Walk the stable versions from high to low, and stop at the first one that counts or at the highest release tag. Healing needs the versions above the highest finalized release. Attestations are fetched only for versions in that walk that have no `gitHead`.
-- To check one version (publish, finalize), use `GET <registry>/<name>/<version>`. The full document is cached at the edge for up to 5 minutes, longer than the 60 seconds the publish step waits. **Observed**: `GET /hono` gave `cf-cache-status: HIT`, `age: 196`, `max-age=300`; `GET /hono/5.0.6` gave `DYNAMIC`.
+- Plan needs one request for the full document and one for the dist-tags. Walk the stable versions from high to low, and stop at the first one that counts or at the highest release tag. Healing needs the versions above the highest finalized release. Attestations are fetched only for versions in that walk that have no `gitHead`.
+- To check one version (publish, finalize), use `GET <registry>/<name>/<version>`. It is smaller, and often newer than the full document, but it can come from a cache too ([Caches](#caches)).
 - Never ask for an attestation the version's entry does not announce. The 404 is itself cached. **Observed**: `max-age=31557600` (a year) for `npm@12.2.3`, which has none, and up to `max-age=300` for a version that does not exist.
+
+### Caches
+
+The full document can be up to 5 minutes old, longer than the 60 seconds the publish step waits. A plan that misses a version counts from the wrong release, and a publish that misses a higher one moves `latest` back. So something must say that the document is old.
+
+**Observed** on 2026-12-29 and 2026-12-30, by anonymous GET:
+
+| Address | `cf-cache-status` |
+| --- | --- |
+| `/<name>` | At times `HIT`. `/hono` had `age: 196`, `/react` had `age: 87`, both `max-age=300` |
+| `/<name>/latest` | At times `HIT`. `/hono/latest` had `age: 273`, `max-age=300` |
+| `/<name>/<version>` | At times `HIT`, and at times `DYNAMIC` |
+| `/-/package/<name>/dist-tags` | `DYNAMIC` in all of 13 requests, and in 3 more a day later |
+
+A request header `Cache-Control: no-cache` does not help. npm documents none of this, so it can change.
+
+So after the full document, mergeship reads the dist-tags. If `latest` is a stable version that the document lacks, it fetches the entry of that version and adds it. This happens wherever the list of versions is used: the last release, healing, preflight, and the out-of-date check of publish. It also happens if there is no document, because the first version of a package can be missing in the same way.
+
+- **The entry cannot be read yet.** The command stops with exit code 4. The version is there, and going on would mean to plan without it.
+- **The registry has no dist-tags endpoint.** Any final answer but 200 (a 4xx or a 501) means that. mergeship then uses the document alone, as before, and says so in the log. Other private registries keep working, with the risk that their own caches bring.
+- **An outage or a rate limit** stops the command, like for the document.
+
+What this still cannot see, for up to 5 minutes:
+
+- A version that was published under another dist-tag than `latest`.
+- A version below `latest`, such as a backport, or one that was followed by another publish. Only the newest `latest` is added. This matters only if two versions were published within minutes: healing then misses the lower one in this run.
+- A version whose `latest` was moved to another version by hand.
+- A new version in a cached answer for `/<name>/<version>`, when publish or finalize confirms it. They wait, then stop without writing, and a later run succeeds.
 
 ## Does a stamped `gitHead` reach the registry?
 

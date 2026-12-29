@@ -164,7 +164,9 @@ for (const [name, request, answer] of [
     expect(stdout).toBe("1.1.0\n");
     // Looking for releases to heal is the only other thing that can fail.
     const healing = request === "GET /repos/*" ? 1 : 0;
-    expect(stderr.match(/warning: Looking for/g) ?? []).toHaveLength(healing);
+    expect(stderr.match(/warning: Releases to heal/g) ?? []).toHaveLength(
+      healing,
+    );
     expect(stderr.match(/warning: /g)).toHaveLength(1 + healing);
     expect(stderr).toContain("warning: Some pull request data is missing");
     expect(stderr).toContain(`${server.url}/repos/octo/cat/`);

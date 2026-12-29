@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
-import { findUnfinalized, MAX_LOOKS } from "../../src/core/heal.ts";
+import {
+  findUnfinalized,
+  MAX_LOOKS,
+  publishedWithoutTag,
+} from "../../src/core/heal.ts";
 import { publishedVersions } from "../../src/core/registry.ts";
+import { parseStable, type Version } from "../../src/core/semver.ts";
 import { releaseTags } from "../../src/core/version.ts";
 
 interface Project {
@@ -40,13 +45,40 @@ async function search({ tags, pages, npm, tagsElsewhere = [] }: Project) {
   return {
     finalized: finalized?.tag,
     heal: heal.map(
-      ({ release, previous, tagged }) =>
-        `${previous.tag}..${release.tag} ${release.sha}${tagged ? " tagged" : ""}`,
+      ({ release, previous, hasTag }) =>
+        `${previous.tag}..${release.tag} ${release.sha}${hasTag ? " tagged" : ""}`,
     ),
     leftOut: leftOut.map(({ version, why }) => `${version.join(".")} ${why}`),
     looks,
     sources,
   };
+}
+
+for (const [name, last, published, expected] of [
+  ["a version from this history", "1.0.0", { "1.1.0": "new" }, ["1.1.0"]],
+  ["the last release", "1.1.0", { "1.1.0": undefined }, ["1.1.0"]],
+  ["one that has its tag", "1.0.0", { "1.0.0": "old" }, []],
+  ["one below every tag", "1.0.0", { "0.9.0": "old" }, []],
+  ["one from elsewhere", "1.0.0", { "1.1.0": "other" }, []],
+  ["one of unknown origin", "1.0.0", { "1.1.0": undefined }, []],
+] as const) {
+  test(`published without a tag: ${name}`, () => {
+    const versions = Object.entries(published).map(([version, gitHead]) => ({
+      version: parseStable(version) as Version,
+      gitHead,
+      attested: false,
+      integrity: undefined,
+    }));
+    const tags = [{ version: [1, 0, 0], tag: "v1.0.0", sha: "old" } as const];
+    const history = new Set(["old", "new"]);
+    const found = publishedWithoutTag({
+      last: parseStable(last),
+      tags,
+      versions,
+      history,
+    });
+    expect(found.map((version) => version.join("."))).toEqual([...expected]);
+  });
 }
 
 test("nothing to heal takes one look and no source commit", async () => {

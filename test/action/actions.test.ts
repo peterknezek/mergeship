@@ -135,6 +135,7 @@ for (const [name, input] of [
     const { exitCode, log, flags } = await called(name, { [input]: "yes" });
     expect(exitCode).toBe(2);
     expect(log).toContain(`The input ${input} must be true or false.`);
+    expect(log).toContain("mergeship was not run. Correct the workflow.");
     expect(flags).toEqual([]);
   });
 }

@@ -113,7 +113,7 @@ export async function finalize({
     setOutputs(
       platform,
       { tag: planned.tag, "release-url": url },
-      `The tag ${planned.tag} and its GitHub release exist.`,
+      `The tag ${printable(planned.tag)} and its GitHub release exist.`,
     );
     addSummary(platform, finalizeSummary(planned.tag, url), log);
     return { released: true, ...recorded(planned, url), ...alsoHealed };
@@ -159,52 +159,53 @@ export async function finalizeRelease(
   { github, published, latest, log }: ReleaseTools,
 ): Promise<GitHubRelease> {
   const { tag, sha, notes } = release;
+  const name = printable(tag);
   if (published) await confirmPublished(published, release, log);
 
-  const { tagged, page, make_latest } = await reading(async () => {
-    const tagged = await github.tagCommit(tag);
-    const page = await github.releaseOf(tag);
+  const { tagCommit, page, make_latest } = await reading(async () => {
+    const tagCommit = await github.tagCommit(tag);
+    const page = await github.gitHubReleaseOf(tag);
     const make_latest =
       latest === "auto"
         ? makeLatest(release, await github.latestTag())
         : latest;
-    return { tagged, page, make_latest };
+    return { tagCommit, page, make_latest };
   });
 
-  if (tagged === undefined) {
+  if (tagCommit === undefined) {
     checkTagCommit(
       release,
       await writing(github.createTag(tag, sha), {
-        what: `the tag ${tag}`,
-        unclear: `The tag ${tag} may have been created. Nothing else was changed.`,
+        what: `the tag ${name}`,
+        unclear: `The tag ${name} may have been created. Nothing else was changed.`,
       }),
     );
-    log.info(`tag           ${printable(tag)} created on ${sha}`);
+    log.info(`tag           ${name} created on ${sha}`);
   } else {
-    checkTagCommit(release, tagged);
-    log.info(`tag           ${printable(tag)} is already there`);
+    checkTagCommit(release, tagCommit);
+    log.info(`tag           ${name} is already there`);
   }
 
   if (page && (page.body.trim() !== "" || notes.trim() === "")) {
-    log.info(`release       ${printable(page.url)} is already there`);
+    log.info(`GitHub release ${printable(page.url)} is already there`);
     return page;
   }
-  const before = tagged === undefined ? `The tag ${tag} was created.` : "";
+  const before = tagCommit === undefined ? `The tag ${name} was created.` : "";
   const what = page
-    ? `the notes of the GitHub release ${tag}`
-    : `the GitHub release ${tag}`;
+    ? `the notes of the GitHub release ${name}`
+    : `the GitHub release ${name}`;
   const missing = page ? "It has no notes yet." : "It has no GitHub release.";
   const written = await writing(
     page
       ? github.addNotes(page, { tag, notes, make_latest })
-      : github.createRelease({ tag, notes, make_latest }),
+      : github.createGitHubRelease({ tag, notes, make_latest }),
     {
       what,
       state: before ? `${before} ${missing}` : undefined,
       unclear: `${before} It is not known whether ${what} arrived on GitHub.`,
     },
   );
-  log.info(`release       ${printable(written.url)}`);
+  log.info(`GitHub release ${printable(written.url)}`);
   return written;
 }
 
@@ -212,7 +213,7 @@ function checkTagCommit({ tag, sha }: HealEntry, found: string): void {
   if (found === sha) return;
   throw new MergeshipError({
     exitCode: ExitCode.invariant,
-    what: `The tag ${tag} already exists on commit ${found}, not on the planned commit ${sha}.`,
+    what: `The tag ${printable(tag)} already exists on commit ${found}, not on the planned commit ${sha}.`,
     next: "mergeship never moves a tag. Find out where it came from, remove or fix it by hand, then run finalize again.",
   });
 }
@@ -249,7 +250,7 @@ async function checkOnBranch(
   if (await reading(() => github.isOnBranch(sha, branch))) return;
   throw new MergeshipError({
     exitCode: ExitCode.invariant,
-    what: `The commit ${sha} is not on the branch ${printable(branch)} of ${repository}.`,
+    what: `The commit ${sha} is not on the branch ${printable(branch)} of ${printable(repository)}.`,
     next: "Check whether the branch was renamed or force-pushed since the plan was made. If the commit is gone for good, decide by hand what to do with this version.",
   });
 }

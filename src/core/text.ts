@@ -7,3 +7,14 @@
 export function printable(text: string): string {
   return text.replace(/\p{Cc}/gu, "").replaceAll("##[", "## [");
 }
+
+/** The message of an error, as one line that is safe to print. */
+export function reason(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return printable(text.trim().replace(/\s+/g, " "));
+}
+
+/** An address that is safe to show. The part before the host can hold a password. */
+export function withoutLogin(address: string): string {
+  return address.replace(/^([^/]*\/\/)[^/]*@/, "$1");
+}

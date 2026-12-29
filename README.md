@@ -144,7 +144,7 @@ Copy [`examples/preview.yml`](examples/preview.yml) to `.github/workflows/previe
 - The last release comes from the release tags and from npm. The `version` in `package.json` is ignored, and mergeship commits nothing.
 - **Leave a commit out:** put `[skip release]` in its first line. Its change still ships with the next release. A breaking change cannot be left out.
 - **Reverts:** a commit and its revert cancel each other out if neither has been released. A revert of a released commit gives a patch.
-- **Reverts by hand:** GitHub's revert button and `git revert` write what mergeship needs. If you write the message yourself, quote the whole first line with its number, as in `Revert "feat: add search (#42)"`, or add the line `This reverts commit <sha>.` Without the number, `Revert "feat: add search"` does not match, and both commits count.
+- **How a revert finds its commit:** GitHub's revert button and `git revert` write what mergeship needs. If you write the message yourself, quote the first line, as in `Revert "feat: add search"`. The pull request number at its end can be left out. If several commits have the same first line, the newest one counts, unless you add the line `This reverts commit <sha>.` or `Reverts #42`.
 
 ## Try it on your computer
 
@@ -174,6 +174,8 @@ Only the last line goes to standard output, so a script can use it:
 ```sh
 VERSION=$(bun src/cli.ts plan --dry-run --quiet --cwd ../your-project)
 ```
+
+Start it in the folder of mergeship, as here, and not in one that you do not trust: Bun reads `.env` and `bunfig.toml` in the current folder ([why this matters](#command-line)).
 
 `VERSION` is empty if there is nothing to release. To see what a pull request would do, add its title:
 
@@ -224,7 +226,15 @@ env:
 
 Trusted publishing is for npm only. So [use a token](#publish-with-a-token), and remove `id-token: write` from the `publish` job.
 
-mergeship does not take the address from your project. If `.npmrc`, `bunfig.toml`, `pnpm-workspace.yaml` or `publishConfig` names another registry for the package, it stops with exit code 2. The registry must keep the `gitHead` field of a version, because it tells which commit the version was built from.
+mergeship does not take the address from your project. If `.npmrc`, `bunfig.toml`, `pnpm-workspace.yaml` or `publishConfig` names another registry for the package, it stops with exit code 2.
+
+If your project only installs through a mirror and publishes to npm, say so in `package.json`. This wins over a general registry in the other files, but not over one for the scope of the package:
+
+```json
+"publishConfig": { "registry": "https://registry.npmjs.org/" }
+```
+
+The registry must keep the `gitHead` field of a version, because it tells which commit the version was built from.
 
 ### Bun projects
 
@@ -293,6 +303,7 @@ Every error says what happened, what was changed, and what to do next. Usually y
 | `finalize` of the **first release** | **Run the failed jobs again yourself.** The next merge does not heal it |
 
 - The plan is kept for 7 days, so run failed jobs again within that time. For a first release that is older, create the tag and the GitHub release by hand on the commit it was built from.
+- If `plan` warns that releases to heal cannot be looked for, GitHub did not answer. The new release goes on, and after it the older ones are no longer healed. If the warning names a version without a tag, cancel the run before `publish`, and run it again later.
 - "Not published, because a higher version is already released" on an old run needs no action. The higher version contains its commits.
 
 ### Protected tags
@@ -424,6 +435,9 @@ An unknown key or a wrong value is an error. A flag wins over the file.
 
 The actions only call the command line, so you can use it on other CI systems too.
 
+> [!NOTE]
+> `bunx mergeship` and running from source start Bun first. Bun reads `.env` and `bunfig.toml` in the current folder before mergeship starts, so a `preload` there **runs code of the project**, and `.env` can set variables such as `NPM_CONFIG_REGISTRY`. The binaries, which the actions use, ignore both files. In a job that can write to the repository, use a binary, or start it in an empty folder with `--cwd`.
+
 | Command | What it does |
 | --- | --- |
 | `mergeship plan` | Decides the next version, and writes the plan and the notes |
@@ -493,7 +507,7 @@ GitHub Actions sets most of these. Tokens are read only from here, never from a 
 | Variable | Meaning |
 | --- | --- |
 | `GITHUB_TOKEN` | Token for GitHub. `finalize` needs it. Without it, `plan` heals nothing and gives no authors |
-| `NPM_TOKEN`, `NODE_AUTH_TOKEN` | Token of the registry. `NPM_TOKEN` wins |
+| `NPM_TOKEN`, `NODE_AUTH_TOKEN` | Token of the registry. `NPM_TOKEN` wins. The placeholder that `actions/setup-node` sets for a missing token counts as none |
 | `NPM_CONFIG_REGISTRY` | Address of the registry. Default: npm |
 | `GITHUB_REPOSITORY` | The repository, such as `owner/repo`. Default: from the git remote `origin` |
 | `GITHUB_API_URL`, `GITHUB_SERVER_URL` | Addresses of GitHub |

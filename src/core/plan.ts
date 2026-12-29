@@ -94,9 +94,9 @@ const FIELDS: Record<string, (plan: Fields) => boolean> = {
   bump: ({ bump }) =>
     ["major", "minor", "patch", "none"].includes(bump as string),
   sha: ({ sha }) => isSha(sha),
-  version: ({ released, version }) => !released || isVersion(version),
+  version: ({ released, version }) => !released || isStable(version),
   tag: ({ released, version, tag }) => !released || isTag(tag, version),
-  previous: ({ previous }) => previous === undefined || isVersion(previous),
+  previous: ({ previous }) => previous === undefined || isStable(previous),
   branch: ({ branch }) => isLine(branch),
   repository: ({ repository }) =>
     typeof repository === "string" && isRepository(repository),
@@ -110,7 +110,7 @@ const FIELDS: Record<string, (plan: Fields) => boolean> = {
       .map(Object)
       .every(
         ({ version, tag, sha, notes }) =>
-          isVersion(version) &&
+          isStable(version) &&
           isTag(tag, version) &&
           isSha(sha) &&
           typeof notes === "string",
@@ -121,7 +121,7 @@ function isLine(value: unknown): value is string {
   return typeof value === "string" && value !== "" && !/\p{Cc}/u.test(value);
 }
 
-function isVersion(value: unknown): boolean {
+function isStable(value: unknown): boolean {
   return typeof value === "string" && parseStable(value) !== undefined;
 }
 

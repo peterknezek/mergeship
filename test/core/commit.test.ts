@@ -145,7 +145,7 @@ const reverts: [string, ParsedCommit["revert"], number?][] = [
   ['Revert "feat: add glob support"', { header: "feat: add glob support" }],
   [
     'Revert "feat: add glob support (#42)" (#43)\n\nReverts octo/repo#42',
-    { header: "feat: add glob support (#42)" },
+    { header: "feat: add glob support (#42)", pr: 42 },
     43,
   ],
   [

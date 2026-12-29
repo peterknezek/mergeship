@@ -1,5 +1,5 @@
 import { compare, parseStable, type Version } from "./semver.ts";
-import type { LastRelease } from "./version.ts";
+import type { Release } from "./version.ts";
 
 /**
  * What the registry says about published versions, and which commit each was built from. The rule
@@ -32,6 +32,30 @@ export function publishedVersions(document: unknown): PublishedVersion[] {
       return version ? [readEntry(version, entry)] : [];
     })
     .sort((a, b) => compare(b.version, a.version));
+}
+
+/**
+ * The version that the dist-tags name as `latest`, if it is stable and not among these. The full
+ * document can come from a cache that does not have it yet.
+ */
+export function unlistedLatest(
+  published: PublishedVersion[],
+  distTags: unknown,
+): Version | undefined {
+  const { latest } = Object(distTags);
+  const version = parseStable(String(latest));
+  return version &&
+    published.every((known) => compare(known.version, version) !== 0)
+    ? version
+    : undefined;
+}
+
+/** Adds a version to the others, which are sorted highest first. */
+export function withVersion(
+  published: PublishedVersion[],
+  added: PublishedVersion,
+): PublishedVersion[] {
+  return [...published, added].sort((a, b) => compare(b.version, a.version));
 }
 
 /** Reads the registry entry of one version. */
@@ -79,7 +103,7 @@ export interface PassedOver {
 
 export interface Search {
   /** The highest release tag in the planned SHA's history. */
-  tagged: LastRelease | undefined;
+  highestTag: Release | undefined;
   /** Highest first. */
   published: PublishedVersion[];
   /** The planned SHA and all its ancestors. */
@@ -94,19 +118,19 @@ export interface Search {
  * versions on the registry that do not count.
  */
 export async function findLastRelease({
-  tagged,
+  highestTag,
   published,
   history,
   prefix,
   sourceOf,
 }: Search): Promise<{
-  last: LastRelease | undefined;
+  last: Release | undefined;
   passedOver: PassedOver[];
 }> {
   const passedOver: PassedOver[] = [];
   for (const candidate of published) {
     const { version } = candidate;
-    if (tagged && compare(version, tagged.version) <= 0) break;
+    if (highestTag && compare(version, highestTag.version) <= 0) break;
     const source = await sourceOf(candidate);
     if (source !== undefined && history.has(source)) {
       const tag = `${prefix}${version.join(".")}`;
@@ -114,7 +138,7 @@ export async function findLastRelease({
     }
     passedOver.push({ version, source });
   }
-  return { last: tagged, passedOver };
+  return { last: highestTag, passedOver };
 }
 
 function only(list: unknown): unknown {

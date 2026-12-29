@@ -1,3 +1,5 @@
+import { withoutLogin } from "./text.ts";
+
 /** The parsed files in which a project can name a registry. Missing if there is no such file. */
 export interface ProjectFiles {
   /** package.json */
@@ -15,6 +17,8 @@ export interface OtherRegistry {
   source: string;
   /** As the file has it, but without a password. */
   address: string;
+  /** It is for every package, so `publishConfig.registry` would win over it. */
+  general: boolean;
 }
 
 export interface Expected {
@@ -63,11 +67,16 @@ export function otherRegistry(
     );
 
   const wanted = normalized(registry);
-  for (const [source, value] of settings) {
+  for (const entry of settings) {
+    const [source, value] = entry;
     if (value === undefined) continue;
     const address = String(value);
     if (normalized(expand(address, variable)) !== wanted)
-      return { source, address: address.replace(/\/\/[^/]*@/, "//") };
+      return {
+        source,
+        address: withoutLogin(address),
+        general: general.some((setting) => setting === entry),
+      };
   }
   return undefined;
 }

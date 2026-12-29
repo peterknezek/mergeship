@@ -220,15 +220,42 @@ for (const [path, answer] of [
 ] as const) {
   test(`${answer} for ${path} leaves healing to a later run`, async () => {
     const { made } = unfinalized();
+    server.fail(`GET ${API}/${path}`, answer);
+    const { exitCode, stdout, stderr } = await plan(made);
+    expect(exitCode).toBe(0);
+    expect(stdout).toBe("");
+    expect(stderr).toMatch(/warning: .*\n.*later run/);
+    expect(stderr).toContain("Published without a tag: 1.1.0.");
+    expect(planOf(made).heal).toEqual([]);
+  });
+
+  test(`${answer} for ${path} warns that a new release ends healing`, async () => {
+    const { made } = unfinalized();
     made.commit("fix: d");
     server.fail(`GET ${API}/${path}`, answer);
     const { exitCode, stdout, stderr } = await plan(made);
     expect(exitCode).toBe(0);
     expect(stdout).toBe("1.2.1\n");
-    expect(stderr).toMatch(/warning: .*later run/);
+    expect(stderr).toMatch(/warning: Releases to heal cannot be looked for/);
+    expect(stderr).not.toContain("left to a later run");
+    expect(stderr).toContain(
+      "Once 1.2.1 is finalized, no later run heals an older release.",
+    );
+    expect(stderr).toContain("Published without a tag: 1.1.0.");
+    expect(stderr).toContain("run plan again before this release goes on");
     expect(planOf(made).heal).toEqual([]);
   });
 }
+
+test("a warning names no version if every published one has its tag", async () => {
+  const { made } = unfinalized();
+  made.git("tag", "v1.1.0", "HEAD~2");
+  made.commit("fix: d");
+  server.fail(`GET ${API}/releases/tags/v1.2.0`, 403);
+  const { stderr } = await plan(made);
+  expect(stderr).toContain("no later run heals an older release");
+  expect(stderr).not.toContain("without a tag");
+});
 
 test("healed notes name the authors", async () => {
   const { made, heal } = unfinalized();
@@ -258,6 +285,12 @@ test("without a token GitHub is not asked, with a warning if a tag is missing", 
   expect(exitCode).toBe(0);
   expect(stderr).toMatch(/warning: .*GITHUB_TOKEN/);
   expect(planOf(made).heal).toEqual([]);
+  made.git("tag", "v1.2.0", "HEAD");
+  made.commit("fix: d");
+  const next = await plan(made, env, "--branch", "main");
+  expect(next.stderr).toMatch(/warning: .*GITHUB_TOKEN/);
+  expect(next.stderr).toContain("Once 1.2.1 is finalized, no later run");
+  expect(next.stderr).toContain("Published without a tag: 1.1.0.");
   expect(server.requests.some(({ path }) => path.startsWith(API))).toBe(false);
 });
 
@@ -280,6 +313,6 @@ test("an attestation that cannot be read leaves healing to a later run", async (
   if (versions) versions["1.2.0"] = { dist };
   const { exitCode, stderr } = await plan(made);
   expect(exitCode).toBe(0);
-  expect(stderr).toMatch(/warning: .*later run.*attestations.*404/);
+  expect(stderr).toMatch(/warning: .*attestations.*404.*\n.*later run/);
   expect(planOf(made).heal).toEqual([]);
 });

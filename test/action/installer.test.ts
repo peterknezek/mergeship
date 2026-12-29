@@ -162,7 +162,9 @@ for (const name of [ASSET, "checksums.txt"]) {
         delete assets[name];
       }),
     );
-    expect(await refuses()).toContain(`has no file ${name}`);
+    expect(await refuses()).toContain(
+      `The GitHub release v1.3.0 of ${HOME_REPOSITORY} has no file ${name}`,
+    );
   });
 }
 

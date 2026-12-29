@@ -39,7 +39,7 @@ How it was tested:
 
 - `test/action/running.ts` runs the steps of the actions and the example workflows with bash against the local server. It imitates the artifact actions, the expressions and `gh`. On macOS with bash 3.2, and in a Linux container with bash 5.2 (without npm, so without the two workflow tests that publish).
 - `gh` 2.103.3 itself was tried by hand, without a login, on a release of `cli/cli`: it accepts the right values and refuses a wrong commit, workflow, branch or repository, and a changed file.
-- `actionlint` 1.7.12 and `shellcheck`, from a temporary folder: no errors in the workflows, examples and action metadata.
+- `actionlint` 1.7.12 and `shellcheck` 0.11.0, from a temporary folder: no errors in the workflows, examples, actions and scripts. For the actions, `scripts/action-workflows.ts` puts their steps into a workflow, because `actionlint` alone reads only the metadata of an action. It cannot check the inputs of actions that are pinned by SHA.
 - **Windows is written for but not run.** CI runs the new tests there.
 
 For the sandbox (15):

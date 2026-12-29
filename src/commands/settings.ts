@@ -77,7 +77,7 @@ function loadFile(
     case "missing":
       if (named !== undefined) {
         throw refuse(
-          `The config file ${path} does not exist.`,
+          `The config file ${printable(path)} does not exist.`,
           "Correct the path given with --config, or leave out the flag.",
         );
       }
@@ -85,21 +85,24 @@ function loadFile(
       return {};
     case "unreadable":
       throw refuse(
-        `The config file ${path} cannot be read: ${printable(file.reason)}`,
+        `The config file ${printable(path)} cannot be read: ${printable(file.reason)}`,
         "Check that it is a file and that you may read it.",
       );
     case "invalid":
       throw refuse(
-        `The config file ${path} is not valid TOML: ${printable(file.reason)}`,
+        `The config file ${printable(path)} is not valid TOML: ${printable(file.reason)}`,
       );
     case "ready": {
       const { settings, problems } = readSettings(Object(file.content));
       if (problems.length > 0) {
         throw refuse(
-          [`The config file ${path} is not valid.`, ...problems].join("\n"),
+          [
+            `The config file ${printable(path)} is not valid.`,
+            ...problems,
+          ].join("\n"),
         );
       }
-      log.debug(`config file   ${path}`);
+      log.debug(`config file   ${printable(path)}`);
       return settings;
     }
   }

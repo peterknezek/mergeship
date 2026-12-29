@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { parse } from "../../src/core/commit.ts";
 import { asMarkdown } from "../../src/core/markdown.ts";
-import { defaultNotes, MAX_BYTES } from "../../src/core/notes.ts";
-import { withDefaults } from "../../src/core/settings.ts";
+import { defaultNotes } from "../../src/core/notes.ts";
+import { MAX_NOTES_BYTES, withDefaults } from "../../src/core/settings.ts";
 
 const COMPARE = "https://github.com/owner/repo/compare/v1.2.4...v2.0.0";
 
@@ -235,12 +235,12 @@ test("notes too long for GitHub leave out whole entries, and say how many", () =
   const text = notes(
     [
       ...Array.from({ length: 3000 }, (_, i) => `fix: ${i} ${"é".repeat(30)}`),
-      `perf!: a\n\nBREAKING CHANGE: ${"b".repeat(MAX_BYTES)}`,
+      `perf!: a\n\nBREAKING CHANGE: ${"b".repeat(MAX_NOTES_BYTES)}`,
     ],
     { compareUrl: COMPARE },
   );
-  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_BYTES);
-  expect(Buffer.byteLength(text)).toBeGreaterThan(MAX_BYTES * 0.95);
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_NOTES_BYTES);
+  expect(Buffer.byteLength(text)).toBeGreaterThan(MAX_NOTES_BYTES * 0.95);
   const listed = text.match(/^- /gm)?.length ?? 0;
   const [, left] = /^(\d+) more entries do not fit here\.$/m.exec(text) ?? [];
   expect(listed + Number(left)).toBe(3002);

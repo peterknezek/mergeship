@@ -66,6 +66,106 @@ const pairs: [string, string[], number[]][] = [
     [],
   ],
   [
+    "by header, without the number of the original, as GitHub quotes a title",
+    ["feat: b (#42)", 'Revert "feat: b" (#43)\n\nReverts octo/cat#42'],
+    [],
+  ],
+  [
+    "by header, without the number and without a body",
+    ["feat: b (#42) [skip release]", 'Revert "feat: b" (#43)'],
+    [],
+  ],
+  [
+    "the exact header before one with a number",
+    ["feat: b", "feat: b (#42)", 'Revert "feat: b"'],
+    [1],
+  ],
+  [
+    "not a header with another number",
+    ["feat: b (#42)", 'Revert "feat: b (#41)" (#43)'],
+    [0, 1],
+  ],
+  [
+    "the pull request that the body names, not the newest",
+    [
+      "feat: b (#41)",
+      "feat: b (#42)",
+      'Revert "feat: b" (#43)\n\nReverts octo/cat#41',
+    ],
+    [1],
+  ],
+  [
+    "the pull request that the body names, not an exact header",
+    [
+      "feat: b (#7) (#42)",
+      "feat: b (#7)",
+      'Revert "feat: b (#7)" (#43)\r\n\r\nReverts #42\r\n',
+    ],
+    [1],
+  ],
+  [
+    "not by header when the pull request in the body is outside the range",
+    ["feat: b (#42)", 'Revert "feat: b" (#43)\n\nReverts octo/cat#9'],
+    [0, 1],
+  ],
+  [
+    "a commit without a number, although the body names one",
+    ["feat: b", 'Revert "feat: b" (#43)\n\nReverts octo/cat#42'],
+    [],
+  ],
+  [
+    "by SHA, although the body names a pull request",
+    [
+      "feat: b (#41)",
+      "feat: b (#42)",
+      `Revert "feat: b" (#43)\n\nReverts #42${reverts(0)}`,
+    ],
+    [1],
+  ],
+  [
+    "not a number in the middle of a sentence",
+    [
+      "feat: b (#41)",
+      "feat: b (#42)",
+      'Revert "feat: b" (#43)\n\nThis Reverts #41 in part',
+    ],
+    [0],
+  ],
+  [
+    "a revert of a revert from GitHub's button",
+    [
+      "feat: b (#42)",
+      'Revert "feat: b" (#43)\n\nReverts octo/cat#42',
+      'Revert "Revert "feat: b"" (#44)\n\nReverts octo/cat#43',
+    ],
+    [0],
+  ],
+  [
+    "Reapply from GitHub's button, and its revert",
+    [
+      "feat: b (#42)",
+      'Revert "feat: b" (#43)\n\nReverts octo/cat#42',
+      'Reapply "feat: b" (#44)\n\nReverts octo/cat#43',
+      'Revert "Reapply "feat: b"" (#45)\n\nReverts octo/cat#44',
+    ],
+    [],
+  ],
+  [
+    "Reapply from GitHub's button",
+    [
+      "feat: b (#42)",
+      'Revert "feat: b" (#43)\n\nReverts octo/cat#42',
+      'Reapply "feat: b" (#44)\n\nReverts octo/cat#43',
+    ],
+    [0],
+  ],
+  [
+    "by type, with only the number of the revert",
+    ["feat: b (#42)", "revert: feat: b (#43)"],
+    [],
+  ],
+  ["by type, without any number", ["feat: b (#42)", "revert: feat: b"], []],
+  [
     "by header, whatever is marked to be skipped",
     ["feat: a [skip release]", 'Revert "feat: a"'],
     [],

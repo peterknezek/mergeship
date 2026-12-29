@@ -1,6 +1,6 @@
 import { appendText } from "../adapters/files.ts";
 import { outputLines } from "../core/outputs.ts";
-import { printable } from "../core/text.ts";
+import { reason } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
@@ -40,8 +40,4 @@ export function addSummary(
   } catch (error) {
     log.warn(`The job summary cannot be written: ${reason(error)}`);
   }
-}
-
-function reason(error: unknown): string {
-  return printable((error as Error).message);
 }

@@ -13,26 +13,18 @@ import {
 } from "../core/preview.ts";
 import { printable } from "../core/text.ts";
 import { nextRelease } from "../core/version.ts";
-import { addSummary, setOutputs } from "./actions.ts";
+import { addSummary } from "./actions.ts";
 import { changesOf } from "./changes.ts";
+import { type Decision, decisionOf, setDecisionOutputs } from "./decision.ts";
 import { logDecision, whyNoRelease } from "./decision-log.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import { findRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
-import {
-  type Decision,
-  type PlanOptions,
-  plannedSha,
-  withRepository,
-} from "./plan.ts";
+import { type PlanOptions, plannedSha, withRepository } from "./plan.ts";
 import type { Platform } from "./platform.ts";
-import {
-  checkTagIsFree,
-  checkVersionIsNew,
-  defaultBranchOfEvent,
-} from "./preflight.ts";
+import { checkVersionIsNew, defaultBranchOfEvent } from "./preflight.ts";
 import { commentPreview } from "./preview-comment.ts";
-import { openPackage } from "./published.ts";
+import { openIfPublished } from "./published.ts";
 
 export { MERGE_METHODS, type MergeMethod } from "../core/preview.ts";
 
@@ -60,21 +52,7 @@ export async function preview(options: PreviewOptions): Promise<Decision> {
       ? elsewhere(head, baseRef, release, log)
       : await decide(git, { ...options, head, release });
 
-  setOutputs(
-    platform,
-    {
-      released: String(decision.released),
-      version: decision.version,
-      tag: decision.tag,
-      sha: head,
-      bump: decision.bump,
-      previous: decision.previous,
-      heal: "false",
-      "notes-file": undefined,
-      "plan-file": undefined,
-    },
-    "Nothing was changed.",
-  );
+  setDecisionOutputs(platform, decision, { state: "Nothing was changed." });
   addSummary(platform, `${text}\n`, log);
   await commentPreview(text, github, log);
   return decision;
@@ -122,14 +100,11 @@ async function decide(
   const prefix = settings.tag_prefix;
   const { base, tip } = await sidesOf(git, platform.github, { head, release });
   const { registry } = platform;
-  const published =
-    settings["publish.registry"] === "none"
-      ? undefined
-      : // Pull requests come from strangers, so the registry token is left out.
-        openPackage(cwd, {
-          ...platform,
-          registry: { ...registry, token: undefined },
-        });
+  // Pull requests come from strangers, so the registry token is left out.
+  const published = openIfPublished(cwd, settings, {
+    ...platform,
+    registry: { ...registry, token: undefined },
+  });
   const found = await findRelease(git, { sha: base, prefix, published, log });
   const { last } = found;
 
@@ -149,23 +124,14 @@ async function decide(
   if (reason !== undefined) log.info(reason);
 
   if (next) {
-    await checkTagIsFree(git, next.tag);
     await checkVersionIsNew(git, { next, sha: base, prefix }, found.passedOver);
   }
-  const previous = last?.version.join(".");
   return {
-    decision: {
-      released: next !== undefined,
-      ...(reason !== undefined && { reason }),
-      ...next,
-      ...(previous !== undefined && { previous }),
-      bump,
-      sha: head,
-    },
+    decision: decisionOf({ next, reason, last, bump, sha: head }),
     text: previewText({
       next,
       bump,
-      previous,
+      previous: last?.version.join("."),
       reason: whyNothing(changes.commits.slice(before.length), range, method),
       // Without a link to the changes, because the new tag does not exist yet.
       notes: next

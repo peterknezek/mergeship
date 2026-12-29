@@ -2,21 +2,21 @@ import type { Bump } from "../core/bump.ts";
 import { ignoresSkipMarker } from "../core/commit.ts";
 import type { ParsedCommit } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
-import type { LastRelease, NextRelease } from "../core/version.ts";
+import type { NextRelease, Release } from "../core/version.ts";
 import type { Changes } from "./changes.ts";
 import type { FoundRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
 
 /** Shows how the next version was decided. */
 export function logDecision(
-  { last, tagged }: FoundRelease,
+  { last, lastHasTag }: FoundRelease,
   { commits, range }: Changes,
   { bump, next }: { bump: Bump; next: NextRelease | undefined },
   log: Log,
 ): void {
   const lines = commits.map(describe);
   log.info(
-    `last release  ${last ? `${last.tag} (${count(commits.length)} ago${tagged ? "" : ", not tagged"})` : "none"}`,
+    `last release  ${last ? `${printable(last.tag)} (${count(commits.length)} ago${lastHasTag ? "" : ", not tagged"})` : "none"}`,
   );
   log.info(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
   log.info(`bump          ${bump}`);
@@ -32,9 +32,9 @@ export function logDecision(
 
 export function whyNoRelease(
   { commits, range: { reverted, skipped } }: Changes,
-  last: LastRelease | undefined,
+  last: Release | undefined,
 ): string {
-  const since = last ? ` since ${last.tag}` : "";
+  const since = last ? ` since ${printable(last.tag)}` : "";
   if (commits.length === 0) return `No release: there are no commits${since}.`;
   const leftOut = new Map<ParsedCommit, string>([
     ...reverted.map((commit) => [commit, "reverted"] as const),

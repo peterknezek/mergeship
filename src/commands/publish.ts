@@ -8,6 +8,7 @@ import {
   upload,
   versionOf,
 } from "../adapters/package-manager.ts";
+import { higherRelease, type Look, standingOf } from "../core/new-version.ts";
 import { publishSummary } from "../core/outputs.ts";
 import {
   choosePublisher,
@@ -16,10 +17,10 @@ import {
   type PackageManager,
   provenanceProblem,
 } from "../core/publisher.ts";
-import { compare, parseStable, type Version } from "../core/semver.ts";
+import { parseStable } from "../core/semver.ts";
 import { printable } from "../core/text.ts";
 import { addSummary, setOutputs } from "./actions.ts";
-import { awaitVersion, type Look, lookFor } from "./confirm.ts";
+import { awaitVersion, lookFor } from "./confirm.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import { checkIdentity, type Identity } from "./identity.ts";
 import type { Log } from "./log.ts";
@@ -56,8 +57,8 @@ export interface PublishResult {
   sha?: string;
 }
 
-/** What is published. */
-interface Release {
+/** What is to be published. */
+interface Candidate {
   /** Such as `name@1.3.0`. */
   label: string;
   version: string;
@@ -85,12 +86,12 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   const published = openPackage(cwd, platform);
   const { name } = published;
   checkPlanned(wanted, { name, sha });
-  const release: Release = { label: `${name}@${version}`, version, sha };
+  const release: Candidate = { label: `${name}@${version}`, version, sha };
 
   const already = await isPublished(published, release);
   if (already) log.info(`published     ${release.label}, already before`);
   else {
-    await checkNotOutdated(published, release);
+    await checkNotOutdated(published, release, log);
     await stampAndUpload(options, published, release);
   }
   setOutputs(
@@ -149,29 +150,30 @@ function checkPlanned(
 /** Refuses a version that is taken by another commit. */
 async function isPublished(
   published: PublishedPackage,
-  { label, version, sha }: Release,
+  { label, version, sha }: Candidate,
 ): Promise<boolean> {
-  const { found, source } = await lookFor(published, version);
-  if (!found) return false;
-  if (source === sha) return true;
+  const look = await lookFor(published, version);
+  const standing = standingOf(look, sha);
+  if (standing === "free") return false;
+  if (standing === "done") return true;
   throw new MergeshipError({
     exitCode: ExitCode.invariant,
     what:
-      source === undefined
+      standing === "origin unknown"
         ? `${label} is already on the registry, which does not say which commit it was built from.`
-        : `${label} is already on the registry, but was built from commit ${source} and not from ${sha}.`,
+        : `${label} is already on the registry, but was built from commit ${look.source} and not from ${sha}.`,
     next: "A version cannot be replaced. Find out how it was published, then release a new commit.",
   });
 }
 
 async function checkNotOutdated(
   published: PublishedPackage,
-  { label, version }: Release,
+  { label, version }: Candidate,
+  log: Log,
 ): Promise<void> {
-  const [highest] = await published.versions();
-  if (!highest) return;
-  if (compare(highest.version, parseStable(version) as Version) <= 0) return;
-  const higher = highest.version.join(".");
+  const found = higherRelease(version, await published.versions(log));
+  if (!found) return;
+  const higher = found.join(".");
   throw new MergeshipError({
     exitCode: ExitCode.invariant,
     what: `${label} was not published, because ${higher} is already released.`,
@@ -182,13 +184,13 @@ async function checkNotOutdated(
 async function stampAndUpload(
   { cwd, settings, platform, log }: PublishOptions,
   published: PublishedPackage,
-  release: Release,
+  release: Candidate,
 ): Promise<void> {
   const manifest = loadManifest(cwd);
   const manager = projectManager(cwd, manifest, settings, log);
   const identity = await checkIdentity(published, platform);
   const provenance = wantProvenance(identity, settings, log);
-  const publisher = await findPublisher(cwd, manager, {
+  const publisher = await findPublisher({ cwd, platform }, manager, {
     trusted: identity.trusted,
     provenance: provenance === true,
   });
@@ -207,10 +209,15 @@ async function stampAndUpload(
     registry: platform.registry,
     access: settings["publish.access"],
     provenance,
+    environment: platform.environment,
   };
   if ("lacks" in publisher)
     await withTempFolder(async (folder) => {
-      const { tarball, ...packed } = await packWithBun(cwd, folder);
+      const { tarball, ...packed } = await packWithBun(
+        cwd,
+        folder,
+        platform.environment,
+      );
       report("bun", packed, log);
       if (packed.exitCode !== 0) throw notPacked(release, packed);
       const finished = await upload({ ...options, tool: "npm", tarball });
@@ -263,13 +270,13 @@ function wantProvenance(
 }
 
 async function findPublisher(
-  cwd: string,
+  { cwd, platform }: Pick<PublishOptions, "cwd" | "platform">,
   manager: PackageManager,
   needs: { trusted: boolean; provenance: boolean },
 ) {
   const [own, npm] = await Promise.all([
-    versionOf(manager, cwd),
-    versionOf("npm", cwd),
+    versionOf(manager, cwd, platform.environment),
+    versionOf("npm", cwd, platform.environment),
   ]);
   const versions = { npm, [manager]: own };
   const publisher = choosePublisher({ manager, versions, needs });
@@ -308,7 +315,10 @@ function report(
   else log.warn(`${tool} failed:\n${text}`);
 }
 
-function notPacked({ label }: Release, { exitCode }: Finished): MergeshipError {
+function notPacked(
+  { label }: Candidate,
+  { exitCode }: Finished,
+): MergeshipError {
   return new MergeshipError({
     exitCode: ExitCode.usage,
     what: `${label} could not be packed: bun ended with exit code ${exitCode}. Its output is above.`,
@@ -325,7 +335,7 @@ async function checkUpload(
     published,
     release,
     identity,
-  }: { published: PublishedPackage; release: Release; identity: Identity },
+  }: { published: PublishedPackage; release: Candidate; identity: Identity },
 ): Promise<void> {
   if (exitCode === 0) return;
   const { label, version, sha } = release;
@@ -347,12 +357,13 @@ async function checkUpload(
       "Run publish again later. It first looks whether the version is there.",
     );
   }
-  if (look.source === sha)
+  const standing = standingOf(look, sha);
+  if (standing === "done")
     throw refuse(
       `${label} is on the registry all the same, built from this commit.`,
       "Run publish again. It sees that the version is there and succeeds.",
     );
-  if (look.found)
+  if (standing !== "free")
     throw refuse(
       `${label} is on the registry, but not from this commit.`,
       "Another run was faster. Give the workflow a `concurrency` group, and let the next merge plan again.",
@@ -368,7 +379,7 @@ async function checkUpload(
 
 async function confirm(
   published: PublishedPackage,
-  { label, version, sha }: Release,
+  { label, version, sha }: Candidate,
   log: Log,
 ): Promise<void> {
   log.info(`uploaded      ${label}`);
