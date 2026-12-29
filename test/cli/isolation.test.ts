@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { BINARY, mergeship, repo } from "./helpers.ts";
+import { COMPILED, mergeship, repo } from "./helpers.ts";
 
-// From source, Bun itself reads both files before mergeship starts.
-const testBinary = test.skipIf(!BINARY);
+// Unless it is compiled, Bun itself reads both files before mergeship starts.
+const testBinary = test.skipIf(!COMPILED);
 
 testBinary("a project's .env is ignored", async () => {
   const project = repo().commit("feat: a");

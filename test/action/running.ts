@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, delimiter, join, resolve } from "node:path";
-import { BINARY, cleanEnv, tempFolder } from "../cli/helpers.ts";
+import { COMMAND, cleanEnv, tempFolder } from "../cli/helpers.ts";
 import type { GitHubRelease, LocalServer, State } from "../server/server.ts";
 
 // Runs the composite actions as a runner does, as far as they need it: expressions, inputs, shell
@@ -31,9 +31,7 @@ const TARGET = `${process.platform === "win32" ? "windows" : process.platform}-$
 const EXTENSION = process.platform === "win32" ? ".exe" : "";
 export const ASSET = `mergeship-${VERSION}-${TARGET}${EXTENSION}`;
 
-const command = BINARY
-  ? `'${BINARY}'`
-  : `'${process.execPath}' '${join(ROOT, "src/cli.ts")}'`;
+const command = COMMAND.map((part) => `'${part}'`).join(" ");
 /** Stands in for the binary: runs the mergeship under test. */
 export const MERGESHIP = `#!/bin/sh\nexec ${command} "$@"\n`;
 
