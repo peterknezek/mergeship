@@ -5,7 +5,7 @@ import {
 } from "../adapters/github.ts";
 import { RequestFailed } from "../adapters/http.ts";
 import { makeLatest } from "../core/latest.ts";
-import { finalizeSummary } from "../core/outputs.ts";
+import { finalizeSummary, healSummary } from "../core/outputs.ts";
 import type { HealEntry, Plan } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
 import { addSummary, setOutputs } from "./actions.ts";
@@ -28,17 +28,26 @@ export interface FinalizeOptions {
   log: Log;
 }
 
-export type Finalized =
-  | { released: false; reason?: string }
-  | {
-      released: true;
-      version: string;
-      tag: string;
-      sha: string;
-      release_url: string;
-    };
+/** A release that is recorded in the repository. */
+export interface Recorded {
+  version: string;
+  tag: string;
+  sha: string;
+  release_url: string;
+}
 
-/** Records the planned release in the repository. Safe to run again after any failure. */
+export type Finalized = (
+  | { released: false; reason?: string }
+  | ({ released: true } & Recorded)
+) & {
+  /** Oldest first. Missing if there was nothing to heal. */
+  healed?: Recorded[];
+};
+
+/**
+ * Heals the unfinalized releases and then records the planned one. Safe to run again after any
+ * failure.
+ */
 export async function finalize({
   planDir,
   platform,
@@ -48,12 +57,17 @@ export async function finalize({
 }: FinalizeOptions): Promise<Finalized> {
   const files = openPlanDir(planDir);
   const plan = files.readPlan();
-  const { version, tag, sha, reason } = plan;
-  if (!plan.released || version === undefined || tag === undefined) {
-    log.info(printable(reason ?? "There is nothing to release."));
-    return { released: false, ...(reason !== undefined && { reason }) };
-  }
-  const notes = files.readNotes();
+  const { version, tag, sha, reason, heal } = plan;
+  const planned =
+    plan.released && version !== undefined && tag !== undefined
+      ? { version, tag, sha, notes: files.readNotes() }
+      : undefined;
+  if (!planned) log.info(printable(reason ?? "There is nothing to release."));
+  const nothingNew = {
+    released: false,
+    ...(reason !== undefined && { reason }),
+  } as const;
+  if (!planned && heal.length === 0) return nothingNew;
 
   const { apiUrl } = platform.github;
   const { repository } = plan;
@@ -63,7 +77,9 @@ export async function finalize({
     token: tokenOf(platform),
     repository,
   });
-  await checkOnBranch(github, sha, plan);
+  // All of them before the first write.
+  for (const release of planned ? [...heal, planned] : heal)
+    await checkOnBranch(github, release.sha, plan);
 
   if (!verifyPublish)
     log.warn("It is not checked whether the version was published.");
@@ -74,18 +90,56 @@ export async function finalize({
           github: { ...platform.github, repository },
         })
       : undefined;
-  const { url } = await finalizeRelease(
-    { version, tag, sha, notes },
-    { github, published, latest, log },
-  );
+  const tools = { github, published, log };
 
-  setOutputs(
-    platform,
-    { tag, "release-url": url },
-    `The tag ${tag} and its GitHub release exist.`,
-  );
-  addSummary(platform, finalizeSummary(tag, url), log);
-  return { released: true, version, tag, sha, release_url: url };
+  const healed: Recorded[] = [];
+  for (const release of heal) {
+    const { url } = await afterHealing(healed, () =>
+      // A healed release is the latest one only if it is the highest, whatever the user wants for
+      // the new one.
+      finalizeRelease(release, {
+        ...tools,
+        latest: latest === "false" ? "false" : "auto",
+      }),
+    );
+    healed.push(recorded(release, url));
+    addSummary(platform, healSummary(release.tag, url), log);
+  }
+  const alsoHealed = healed.length > 0 && { healed };
+  if (!planned) return { ...nothingNew, ...alsoHealed };
+
+  return afterHealing(healed, async () => {
+    const { url } = await finalizeRelease(planned, { ...tools, latest });
+    setOutputs(
+      platform,
+      { tag: planned.tag, "release-url": url },
+      `The tag ${planned.tag} and its GitHub release exist.`,
+    );
+    addSummary(platform, finalizeSummary(planned.tag, url), log);
+    return { released: true, ...recorded(planned, url), ...alsoHealed };
+  });
+}
+
+function recorded({ version, tag, sha }: HealEntry, url: string): Recorded {
+  return { version, tag, sha, release_url: url };
+}
+
+/** Adds to an error which releases were healed before it. */
+async function afterHealing<T>(
+  healed: Recorded[],
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (healed.length === 0 || !(error instanceof MergeshipError)) throw error;
+    const { state = "Nothing else was changed.", ...problem } = error.problem;
+    const tags = healed.map(({ tag }) => printable(tag)).join(", ");
+    throw new MergeshipError({
+      ...problem,
+      state: `Already healed: ${tags}. ${state}`,
+    });
+  }
 }
 
 export interface ReleaseTools {
