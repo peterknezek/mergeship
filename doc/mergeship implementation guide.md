@@ -242,6 +242,7 @@ A commit is a revert if its type is `revert` or its header matches this pattern:
 - The optional number covers GitHub's revert button. Squash merging its pull request gives a header such as `Revert "feat: add glob support (#42)" (#43)`, where `#43` is the revert's own PR and the quoted header keeps the original number.
 - The quoted header is recorded. For type `revert`, the subject is recorded instead.
 - If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button names the pull request instead of a SHA, so the header is often the only match available.
+- Newer git versions write `Reapply "…"` for a revert of a revert. It is read as `Revert "Revert "…""`, so it follows the same rules.
 
 ### Skip marker
 
@@ -1605,6 +1606,7 @@ These are intended and go into the migration guide.
 | `BREAKING CHANGE:` footer on a non-conventional commit | Breaking | Ignored with the commit |
 | Revert that names no SHA, such as from GitHub’s revert button | Ignored; the reverted commit still counts | Matched by header; a patch if the commit is outside the range |
 | Revert with a SHA whose header has GitHub’s added number | Not paired; the reverted commit still counts | The pair cancels out |
+| `Reapply "…"`, which newer git versions write for a revert of a revert | Not recognised; the restored commit gives no release | A revert like any other: the original commit counts again, or a patch if the revert is outside the range |
 | Revert by type with a scope, such as `revert(api): …` | Ignored | A revert like any other |
 | `FEAT:` and `FIX:` | Minor and patch | Not conventional |
 | Scope that is empty or contains parentheses | Accepted | Not conventional |
