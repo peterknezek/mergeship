@@ -14,7 +14,7 @@
     "format": "biome check --write .",
     "build": "bun scripts/build.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/core",
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "test:core": "bun test test/core --coverage"
   },
   "devDependencies": {
