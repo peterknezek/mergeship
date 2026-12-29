@@ -92,7 +92,7 @@ export async function mergeshipInTerminal(
   const decoder = new TextDecoder();
   let shown = "";
   const closed = Promise.withResolvers<void>();
-  const child = Bun.spawn([process.execPath, CLI, ...args], {
+  const child = Bun.spawn([...COMMAND, ...args], {
     cwd,
     env: { ...cleanEnv(), ...env },
     terminal: {
