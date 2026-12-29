@@ -245,3 +245,15 @@ test("a dry run without a known repository heals nothing", async () => {
   expect(exitCode).toBe(0);
   expect(stderr).not.toContain("warning:");
 });
+
+test("an attestation that cannot be read leaves healing to a later run", async () => {
+  const { made } = unfinalized();
+  const predicateType = "https://slsa.dev/provenance/v1";
+  const dist = { attestations: { provenance: { predicateType } } };
+  const versions = server.state.npm?.[PACKAGE];
+  if (versions) versions["1.2.0"] = { dist };
+  const { exitCode, stderr } = await plan(made);
+  expect(exitCode).toBe(0);
+  expect(stderr).toMatch(/warning: .*later run.*attestations.*404/);
+  expect(planOf(made).heal).toEqual([]);
+});
