@@ -721,7 +721,7 @@ Algorithm:
 
 With trusted publishing there is no token that can expire, which removes the most common cause of a failed publish.
 
-Which package manager command supports trusted publishing is an open item (section 20). The publish command picks the command by this rule: use the detected package manager if it supports the configured authentication method, otherwise fall back to `npm publish` and say so in the log.
+The publish command picks the command by this rule: use the detected package manager if it supports the configured authentication method and provenance setting, otherwise fall back to `npm publish` and say so in the log. npm supports trusted publishing from 11.5.1 and pnpm from 11.0.0; Bun does not. For a Bun project, the fallback publishes the tarball made by `bun pm pack`, because `npm publish` in the project folder leaves `workspace:` versions unresolved ([research](../docs/research/npm-publish-metadata.md)).
 
 ### Example
 
@@ -1568,8 +1568,8 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 
 ### To verify against documentation
 
-- [ ] **Trusted publishing support per package manager.** Does `bun publish` support npm’s OIDC trusted publishing and provenance, or must the publish command call `npm publish`? Affects section 9. Before milestone 4.
-- [ ] **`gitHead` on the registry.** Does the npm registry store and return `gitHead` for a version when it is set in `package.json`, for every package manager’s publish command? Finding the last release, healing and the publish confirmation depend on it. If not, use the provenance attestation’s source commit instead. Before milestone 2, because plan already needs it.
+- [x] **Trusted publishing support per package manager.** Answered on 2026-12-29 ([research](../docs/research/npm-publish-metadata.md)): `bun publish` supports neither trusted publishing nor provenance as of Bun 1.5.0, so the publish command packs with Bun and calls `npm publish` on the tarball. npm supports trusted publishing from 11.5.1 and provenance from 9.5.0. pnpm has both built in from 11.0.0; pnpm 10 relies on the installed npm. Section 9 is updated.
+- [x] **`gitHead` on the registry.** Answered on 2026-12-29 ([research](../docs/research/npm-publish-metadata.md)): npm, pnpm and Bun all send a `gitHead` set in `package.json`, and the registry returns it for npm and pnpm. For `bun publish`, that the registry keeps it is still to be confirmed by the sandbox publish. Wherever this guide compares a version’s `gitHead`, use the source commit as that document defines it: `gitHead` if present, otherwise the commit in the provenance attestation, otherwise unknown. If the two differ, `gitHead` wins.
 - [x] **semantic-release and `!`.** Answered on 2026-12-29 by running semantic-release 26.0.3 (`test/fixtures/semantic-release/`), as are the next three. Its default preset does not know `!`: `feat!: a` is not conventional to it and gives no release at all, unless the body has a `BREAKING CHANGE:` footer. Treating `!` as breaking is a deliberate superset.
 - [x] **semantic-release and reverts.** Both hold only if the revert’s body has `This reverts commit <sha>.` and, for a pair, its header quotes the original exactly. Without the SHA, as with GitHub’s revert button, semantic-release ignores the revert: outside the range it gives no release, and inside the range the reverted commit still counts. A revert of a revert restores the original commit. A `Reapply "…"` commit, which newer git versions write for a revert of a revert, does not.
 - [x] **semantic-release and `[skip release]`.** Confirmed: it honours the marker anywhere in the message, even on a breaking change. Skipped commits are removed before reverts are paired, so the commit reverted by a skipped revert still counts.
