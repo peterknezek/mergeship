@@ -2,27 +2,82 @@ import type { ParsedCommit, RawCommit } from "./schema.ts";
 
 const HEADER =
   /^(?<type>[a-z]+)(?:\((?<scope>[^()\r\n]+)\))?(?<bang>!)?: (?<subject>[^\n]+)$/;
+/** The number after the quotes is the one GitHub gives the revert itself. */
+const REVERT_HEADER = /^Revert "(?<header>[^\n]+)"(?: \(#\d+\))?$/;
+/** What git writes for a revert of a revert. */
+const REAPPLY_HEADER = /^Reapply "[^\n]+"(?: \(#\d+\))?$/;
+const REVERTED_SHA = /This reverts commit ([0-9a-f]{7,64})\./;
+const PULL_REQUEST = / \(#(\d+)\)$/;
+const SKIP_MARKER = / ?\[(?:skip release|release skip)\]/gi;
+const BREAKING_FOOTER = /(?:^|\n)BREAKING[ -]CHANGE:([\s\S]*)/;
 
 /** Never throws: a message that does not match is a non-conventional commit. */
 export function parse({ sha, message }: RawCommit): ParsedCommit {
   const header = message.replace(/\r?\n[\s\S]*$/, "");
+  const body = message.slice(header.length);
   const groups = HEADER.exec(header)?.groups;
-  if (!groups) {
-    return {
-      sha,
-      header,
-      conventional: false,
-      subject: header,
-      breaking: false,
-    };
-  }
+  const revert = revertOf(header, groups, body);
+
+  // A non-conventional commit is ignored with its footers. A revert is not ignored.
+  const notes = groups || revert ? breakingNotes(body) : [];
+  const breakingNote = notes.filter(Boolean).join("\n\n");
+  const breaking = groups?.bang !== undefined || notes.length > 0;
+  const reapplies = REAPPLY_HEADER.test(withoutSkipMarker(header))
+    ? REVERTED_SHA.exec(body)?.[1]
+    : undefined;
+  const pr = PULL_REQUEST.exec(withoutSkipMarker(header))?.[1];
   return {
     sha,
     header,
-    conventional: true,
-    type: groups.type as string,
-    ...(groups.scope !== undefined && { scope: groups.scope }),
-    subject: groups.subject as string,
-    breaking: groups.bang !== undefined,
+    conventional: groups !== undefined,
+    ...(groups?.type !== undefined && { type: groups.type }),
+    ...(groups?.scope !== undefined && { scope: groups.scope }),
+    subject: groups?.subject ?? header,
+    breaking,
+    ...(breakingNote && { breakingNote }),
+    ...(revert && { revert }),
+    ...(reapplies && { reapplies }),
+    skip: hasSkipMarker(header) && !breaking,
+    ...(pr !== undefined && { pr: Number(pr) }),
   };
+}
+
+/** A breaking change cannot be skipped, so its marker has no effect. */
+export function ignoresSkipMarker(commit: ParsedCommit): boolean {
+  return commit.breaking && hasSkipMarker(commit.header);
+}
+
+export function withoutSkipMarker(header: string): string {
+  return header.replace(SKIP_MARKER, "");
+}
+
+export function withoutPullRequest(header: string): string {
+  return header.replace(PULL_REQUEST, "");
+}
+
+function hasSkipMarker(header: string): boolean {
+  return withoutSkipMarker(header) !== header;
+}
+
+function revertOf(
+  header: string,
+  groups: Record<string, string | undefined> | undefined,
+  body: string,
+): ParsedCommit["revert"] {
+  const reverted =
+    groups?.type === "revert"
+      ? withoutSkipMarker(groups.subject as string)
+      : REVERT_HEADER.exec(withoutSkipMarker(header))?.groups?.header;
+  if (reverted === undefined) return undefined;
+  const sha = REVERTED_SHA.exec(body)?.[1];
+  return { ...(sha && { sha }), header: reverted };
+}
+
+/** The text of every breaking change footer, each up to the next blank line. */
+function breakingNotes(body: string): string[] {
+  return body
+    .replaceAll("\r\n", "\n")
+    .split(/\n[ \t]*\n/)
+    .flatMap((paragraph) => BREAKING_FOOTER.exec(paragraph)?.[1] ?? [])
+    .map((note) => note.trim());
 }

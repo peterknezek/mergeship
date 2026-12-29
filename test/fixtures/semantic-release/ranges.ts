@@ -26,6 +26,8 @@ const REVERT_HEADER = "a revert is matched by header when it names no SHA";
 const REVERT_NUMBER =
   "the pull request number GitHub adds to a revert is disregarded";
 const REVERT_SCOPE = "every commit of type `revert` is a revert";
+const REAPPLY =
+  "`Reapply` is a revert when its body names the SHA of a revert in the range";
 const FOOTER_HYPHEN = "`BREAKING-CHANGE:` is a breaking change footer";
 const FOOTER_EXACT =
   "a breaking change footer is uppercase and starts its line";
@@ -251,11 +253,15 @@ export const ranges: Range[] = [
     'Revert "feat: a"',
     'Revert "Revert "feat: a""',
   ]),
-  range("feat, revert, and the Reapply that newer git writes", [
-    "feat: a",
-    revertOf("feat: a", 0),
-    (shas) => `Reapply "feat: a"\n\nThis reverts commit ${shas.inRange(1)}.`,
-  ]),
+  range(
+    "feat, revert, and the Reapply that newer git writes",
+    [
+      "feat: a",
+      revertOf("feat: a", 0),
+      (shas) => `Reapply "feat: a"\n\nThis reverts commit ${shas.inRange(1)}.`,
+    ],
+    differs("1.3.0", REAPPLY),
+  ),
 
   // Reverts of a commit that was already released.
   range("revert of a released commit", [
