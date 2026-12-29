@@ -2,11 +2,12 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
 import { basename, delimiter, join, resolve } from "node:path";
-import { BINARY, cleanEnv, tempFolder } from "../cli/helpers.ts";
+import { COMMAND, cleanEnv, tempFolder } from "../cli/helpers.ts";
 import type { GitHubRelease, LocalServer, State } from "../server/server.ts";
 
 // Runs the composite actions as a runner does, as far as they need it: expressions, inputs, shell
@@ -27,13 +28,11 @@ const BASH =
 const RUNNER_OS = { linux: "Linux", darwin: "macOS", win32: "Windows" }[
   process.platform as string
 ] as string;
-const TARGET = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+export const TARGET = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
 const EXTENSION = process.platform === "win32" ? ".exe" : "";
 export const ASSET = `mergeship-${VERSION}-${TARGET}${EXTENSION}`;
 
-const command = BINARY
-  ? `'${BINARY}'`
-  : `'${process.execPath}' '${join(ROOT, "src/cli.ts")}'`;
+const command = COMMAND.map((part) => `'${part}'`).join(" ");
 /** Stands in for the binary: runs the mergeship under test. */
 export const MERGESHIP = `#!/bin/sh\nexec ${command} "$@"\n`;
 
@@ -130,7 +129,7 @@ function tools(scripts: Record<string, string>): string {
 type Text = Record<string, string>;
 type Env = Record<string, string | undefined>;
 
-interface Step {
+export interface Step {
   id?: string;
   if?: string;
   uses?: string;
@@ -154,7 +153,7 @@ export const readAction = (name: string): Action =>
 type Contexts = Record<string, unknown>;
 
 /** Works out one expression. They are JavaScript, except for names with dashes and quotes. */
-function evaluate(expression: string, contexts: Contexts): unknown {
+export function evaluate(expression: string, contexts: Contexts): unknown {
   const script = expression.replace(
     /'(?:[^']|'')*'|[a-z_][\w-]*(?:\.[\w-]+)+/gi,
     (part) =>
@@ -174,7 +173,10 @@ const fill = (text: unknown, contexts: Contexts): string =>
     String(evaluate(expression, contexts)),
   );
 
-const fillAll = (texts: Record<string, unknown> = {}, contexts: Contexts) =>
+export const fillAll = (
+  texts: Record<string, unknown> = {},
+  contexts: Contexts,
+) =>
   Object.fromEntries(
     Object.entries(texts).map(([name, text]) => [name, fill(text, contexts)]),
   );
@@ -230,64 +232,52 @@ export function startRunner(server: LocalServer) {
     const summary = join(tempFolder(), "summary");
 
     function transfer({ uses = "", with: given }: Step, contexts: Contexts) {
-      const { name = "", path = "" } = fillAll(given, contexts);
+      const { name = "", path = "", pattern } = fillAll(given, contexts);
+      const listFiles = (path: string) => {
+        const full = resolve(workspace, path);
+        return path.endsWith("/")
+          ? readdirSync(full).map((file) => join(full, file))
+          : [full];
+      };
       const [action] = uses.split("@");
       if (action === "actions/upload-artifact") {
         const paths = path.trim().split("\n");
         artifacts.set(
           name,
           new Map(
-            paths.map((path) => [
-              basename(path),
-              readFileSync(resolve(workspace, path), "utf8"),
-            ]),
+            paths
+              .flatMap(listFiles)
+              .map((file) => [basename(file), readFileSync(file, "utf8")]),
           ),
         );
         return;
       }
       if (action !== "actions/download-artifact") throw new Error(uses);
-      const files = artifacts.get(name);
-      if (!files) throw new Error(`There is no artifact ${name}.`);
-      mkdirSync(path, { recursive: true });
-      for (const [file, content] of files)
-        writeFileSync(join(path, file), content);
+      const wanted = [...artifacts.keys()].filter((key) =>
+        pattern === undefined ? key === name : new Bun.Glob(pattern).match(key),
+      );
+      if (wanted.length === 0)
+        throw new Error(`There is no artifact ${pattern ?? name}.`);
+      for (const key of wanted) {
+        const folder = join(
+          resolve(workspace, path),
+          pattern === undefined ? "" : key,
+        );
+        mkdirSync(folder, { recursive: true });
+        for (const [file, content] of artifacts.get(key) ?? [])
+          writeFileSync(join(folder, file), content);
+      }
     }
 
-    /** Runs an action of mergeship, as `uses: owner/mergeship/action/<name>@<ref>`. */
-    async function use(
-      name: string,
-      {
-        ref = "v1",
-        inputs = {},
-        programs = "",
-        env = {},
-        github = {},
-      }: Uses = {},
-    ): Promise<Finished> {
-      const action = readAction(name);
-      for (const input of Object.keys(inputs))
-        if (!(input in action.inputs)) throw new Error(`No input ${input}`);
-      const steps: Record<string, { outputs: Text }> = {};
-      const contexts: Contexts = {
-        github: {
-          token: "github-token-of-a-job",
-          action_repository: HOME_REPOSITORY,
-          action_ref: ref,
-          ...github,
-        },
-        steps,
-      };
-      const defaults = Object.fromEntries(
-        Object.entries(action.inputs).map(([name, input]) => [
-          name,
-          input.default ?? "",
-        ]),
-      );
-      contexts.inputs = { ...fillAll(defaults, contexts), ...inputs };
-
+    /** Runs steps until one fails. Their outputs go to `contexts.steps`. */
+    async function runSteps(
+      all: Step[],
+      contexts: Contexts & { steps: Record<string, { outputs: Text }> },
+      env: Env,
+    ): Promise<Omit<Finished, "outputs">> {
       let log = "";
       let exitCode = 0;
-      for (const step of action.runs.steps) {
+      for (const step of all) {
         if (step.if !== undefined && !evaluate(step.if, contexts)) continue;
         if (step.run === undefined) {
           transfer(step, contexts);
@@ -302,9 +292,8 @@ export function startRunner(server: LocalServer) {
             cwd: workspace,
             env: {
               ...cleanEnv(),
-              PATH: [programs, gh, process.env.PATH].join(delimiter),
               GITHUB_ACTIONS: "true",
-              GITHUB_ACTION_PATH: join(ROOT, "action", name),
+              GITHUB_WORKSPACE: workspace,
               GITHUB_API_URL: server.url,
               NPM_CONFIG_REGISTRY: `${server.url}/`,
               GITHUB_OUTPUT: output,
@@ -327,9 +316,49 @@ export function startRunner(server: LocalServer) {
         ]);
         log += stdout + stderr;
         exitCode = await child.exited;
-        if (step.id) steps[step.id] = { outputs: readOutputs(output) };
+        if (step.id) contexts.steps[step.id] = { outputs: readOutputs(output) };
         if (exitCode !== 0) break;
       }
+      return { exitCode, log };
+    }
+
+    /** Runs an action of mergeship, as `uses: owner/mergeship/action/<name>@<ref>`. */
+    async function use(
+      name: string,
+      {
+        ref = "v1",
+        inputs = {},
+        programs = "",
+        env = {},
+        github = {},
+      }: Uses = {},
+    ): Promise<Finished> {
+      const action = readAction(name);
+      for (const input of Object.keys(inputs))
+        if (!(input in action.inputs)) throw new Error(`No input ${input}`);
+      const steps: Record<string, { outputs: Text }> = {};
+      const contexts: Contexts & { steps: typeof steps } = {
+        github: {
+          token: "github-token-of-a-job",
+          action_repository: HOME_REPOSITORY,
+          action_ref: ref,
+          ...github,
+        },
+        steps,
+      };
+      const defaults = Object.fromEntries(
+        Object.entries(action.inputs).map(([name, input]) => [
+          name,
+          input.default ?? "",
+        ]),
+      );
+      contexts.inputs = { ...fillAll(defaults, contexts), ...inputs };
+
+      const { exitCode, log } = await runSteps(action.runs.steps, contexts, {
+        PATH: [programs, gh, process.env.PATH].join(delimiter),
+        GITHUB_ACTION_PATH: join(ROOT, "action", name),
+        ...env,
+      });
       const outputs = Object.fromEntries(
         Object.entries(action.outputs ?? {}).map(([name, { value }]) => [
           name,
@@ -339,7 +368,13 @@ export function startRunner(server: LocalServer) {
       return { exitCode, outputs, log };
     }
 
-    return { workspace, use, summary: () => readFileSync(summary, "utf8") };
+    return {
+      workspace,
+      temp,
+      use,
+      runSteps,
+      summary: () => readFileSync(summary, "utf8"),
+    };
   }
 
   return {
@@ -380,7 +415,8 @@ export function onlyTools(...names: string[]): string {
   );
 }
 
-interface Job {
+export interface Job {
+  uses?: string;
   needs?: string | string[];
   if?: string;
   permissions?: Text;
@@ -388,7 +424,7 @@ interface Job {
   steps: Step[];
 }
 
-interface Workflow {
+export interface Workflow {
   permissions: Text;
   jobs: Record<string, Job>;
 }

@@ -25,6 +25,8 @@ export interface GitHubRelease {
   make_latest?: string;
   /** File name to content. Anyone can download them, as from a public repository. */
   assets?: Record<string, string>;
+  /** The assets whose upload broke off. */
+  broken?: string[];
 }
 
 export interface Commit {
@@ -276,10 +278,14 @@ function gitHub(
   const [, tag] = /^git\/ref\/tags\/(.+)$/.exec(rest) ?? [];
   const [, released] = /^releases\/tags\/(.+)$/.exec(rest) ?? [];
   const [, id] = /^releases\/(\d+)$/.exec(rest) ?? [];
-  const asPage = ({ assets = {}, ...release }: GitHubRelease) => ({
+  const assetId = (file: string) => Bun.hash.crc32(file);
+  const asPage = ({ assets = {}, broken = [], ...release }: GitHubRelease) => ({
     ...release,
+    upload_url: `${origin}/repos/${name}/releases/${release.id}/assets{?name,label}`,
     assets: Object.keys(assets).map((file) => ({
+      id: assetId(file),
       name: file,
+      state: broken.includes(file) ? "starter" : "uploaded",
       browser_download_url: `${origin}/${name}/releases/download/${release.tag_name}/${file}`,
     })),
   });
@@ -323,7 +329,56 @@ function gitHub(
     tags[created] = sha;
     return json(201, asRef(created));
   }
-  if (method === "GET" && rest === "releases") return json(200, releases);
+  const [, matching] = /^git\/matching-refs\/tags\/(.+)$/.exec(rest) ?? [];
+  if (method === "GET" && matching !== undefined)
+    return json(
+      200,
+      Object.keys(tags)
+        .filter((tag) => tag.startsWith(matching))
+        .map(asRef),
+    );
+  const [, moved] = /^git\/refs\/tags\/(.+)$/.exec(rest) ?? [];
+  if (method === "PATCH" && moved !== undefined) {
+    const { sha, force } = body as { sha: string; force?: boolean };
+    if (!tags[moved]) return json(422, { message: "Reference does not exist" });
+    if (force !== true)
+      return json(422, { message: "Update is not a fast forward" });
+    tags[moved] = sha;
+    return json(200, asRef(moved));
+  }
+  const [, tagged] = /^commits\/tags\/(.+)$/.exec(rest) ?? [];
+  if (method === "GET" && tagged !== undefined) {
+    const sha = tags[tagged];
+    return sha
+      ? json(200, { sha: repository.annotated?.[sha] ?? sha })
+      : missing();
+  }
+  const [, uploadedTo] = /^releases\/(\d+)\/assets$/.exec(rest) ?? [];
+  if (method === "POST" && uploadedTo !== undefined) {
+    const release = releases.find(({ id }) => String(id) === uploadedTo);
+    const file = query.get("name");
+    if (!release || !file) return missing();
+    release.assets ??= {};
+    if (file in release.assets)
+      return json(422, { errors: [{ code: "already_exists" }] });
+    release.assets[file] = String(body);
+    return json(201, { id: assetId(file), name: file, state: "uploaded" });
+  }
+  const [, asset] = /^releases\/assets\/(\d+)$/.exec(rest) ?? [];
+  if (method === "DELETE" && asset !== undefined) {
+    for (const release of releases)
+      for (const file of Object.keys(release.assets ?? {}))
+        if (String(assetId(file)) === asset) {
+          delete release.assets?.[file];
+          release.broken = (release.broken ?? []).filter(
+            (name) => name !== file,
+          );
+          return new Response(null, { status: 204 });
+        }
+    return missing();
+  }
+  if (method === "GET" && rest === "releases")
+    return json(200, pageOf(releases.map(asPage), query));
   if (method === "GET" && rest === "releases/latest") {
     const latest = releases.findLast(
       ({ draft, make_latest }) => !draft && make_latest !== "false",

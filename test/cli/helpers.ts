@@ -12,13 +12,13 @@ import { join, resolve } from "node:path";
 import type { LocalServer } from "../server/server.ts";
 import { startStandalone } from "../server/standalone.ts";
 
-/** The compiled binary under test, or undefined to run from source. */
-export const BINARY = process.env.MERGESHIP_BINARY
-  ? resolve(process.env.MERGESHIP_BINARY)
-  : undefined;
-const COMMAND = BINARY
-  ? [BINARY]
-  : [process.execPath, resolve(import.meta.dir, "../../src/cli.ts")];
+/** The binary or the bundled file under test. Without one, the source runs. */
+const PROGRAM = resolve(
+  process.env.MERGESHIP_BINARY || resolve(import.meta.dir, "../../src/cli.ts"),
+);
+/** Whether it runs without Bun. */
+export const COMPILED = !/\.[jt]s$/.test(PROGRAM);
+export const COMMAND = COMPILED ? [PROGRAM] : [process.execPath, PROGRAM];
 
 const folders: string[] = [];
 afterAll(() => {
