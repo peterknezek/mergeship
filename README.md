@@ -493,7 +493,7 @@ GitHub Actions sets most of these. Tokens are read only from here, never from a 
 | Variable | Meaning |
 | --- | --- |
 | `GITHUB_TOKEN` | Token for GitHub. `finalize` needs it. Without it, `plan` heals nothing and gives no authors |
-| `NPM_TOKEN`, `NODE_AUTH_TOKEN` | Token of the registry. `NPM_TOKEN` wins |
+| `NPM_TOKEN`, `NODE_AUTH_TOKEN` | Token of the registry. `NPM_TOKEN` wins. The placeholder that `actions/setup-node` sets for a missing token counts as none |
 | `NPM_CONFIG_REGISTRY` | Address of the registry. Default: npm |
 | `GITHUB_REPOSITORY` | The repository, such as `owner/repo`. Default: from the git remote `origin` |
 | `GITHUB_API_URL`, `GITHUB_SERVER_URL` | Addresses of GitHub |

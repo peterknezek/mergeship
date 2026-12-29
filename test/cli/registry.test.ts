@@ -327,6 +327,27 @@ test("accepts a good token, and checks none if there is none", async () => {
   expect(paths()).toEqual([`/${PACKAGE}`, DIST_TAGS]);
 });
 
+// actions/setup-node exports it if it is given a registry and no token.
+for (const variable of ["NPM_TOKEN", "NODE_AUTH_TOKEN"]) {
+  test(`the placeholder of actions/setup-node in ${variable} is no token`, async () => {
+    server.reset({ npmTokens: [TOKEN] });
+    const placeholder = { [variable]: "XXXXX-XXXXX-XXXXX-XXXXX" };
+    const { exitCode, stdout } = await plan(released(), placeholder);
+    expect(exitCode).toBe(0);
+    expect(stdout).toBe("1.1.0\n");
+    expect(server.requests.some(({ token }) => token)).toBe(false);
+  });
+}
+
+test("a token is found next to the placeholder of actions/setup-node", async () => {
+  server.reset({ npmTokens: [TOKEN] });
+  await plan(released(), {
+    NPM_TOKEN: "XXXXX-XXXXX-XXXXX-XXXXX",
+    NODE_AUTH_TOKEN: TOKEN,
+  });
+  expect(server.requests.at(-1)?.token).toBe(TOKEN);
+});
+
 test("a registry that needs a token says so", async () => {
   server.fail(`GET /${PACKAGE}`, 401);
   const { exitCode, stderr } = await plan(released());

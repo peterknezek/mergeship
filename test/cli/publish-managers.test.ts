@@ -160,3 +160,31 @@ for (const manager of MANAGERS) {
     },
   );
 }
+
+test.skipIf(isMissing("npm", FIRST_TRUSTED.npm))(
+  "trusted publishing works after actions/setup-node with a registry",
+  async () => {
+    const claims = { repository_visibility: "private" };
+    server.reset({ npmTokens: [], trusted: { packages: [NAME], claims } });
+    const npmrc = join(tempFolder(), ".npmrc");
+    const login = `${server.url.replace("http:", "")}/:_authToken`;
+    writeFileSync(
+      npmrc,
+      `${login}=\${NODE_AUTH_TOKEN}\nregistry=${server.url}/\n`,
+    );
+    const { exitCode } = await publishAt(
+      server,
+      project("npm"),
+      ["--version", VERSION],
+      {
+        ...trustedJob(server),
+        NPM_CONFIG_USERCONFIG: npmrc,
+        NODE_AUTH_TOKEN: "XXXXX-XXXXX-XXXXX-XXXXX",
+      },
+    );
+    expect(exitCode).toBe(0);
+    expect(uploads(server).map(({ token }) => token)).toEqual([
+      EXCHANGED_TOKEN,
+    ]);
+  },
+);

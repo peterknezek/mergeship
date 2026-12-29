@@ -1188,7 +1188,7 @@ Global flags can stand before or after the command, and the flags of a command o
 | `GITHUB_SERVER_URL` | plan, finalize | Address of GitHub for links and provenance |
 | `GITHUB_API_URL` | all, and the installer | Address of the GitHub API. Set by Actions; overridden in tests |
 | `NPM_CONFIG_REGISTRY` | plan, publish, finalize | Address of the registry. Defaults to the public npm registry; overridden in tests |
-| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan, publish, finalize | Registry token when not using trusted publishing, and to read a restricted package. `NPM_TOKEN` wins |
+| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan, publish, finalize | Registry token when not using trusted publishing, and to read a restricted package. `NPM_TOKEN` wins. `XXXXX-XXXXX-XXXXX-XXXXX` counts as no token, because `actions/setup-node` before version 7 exports it as `NODE_AUTH_TOKEN` when it gets a `registry-url` and no token |
 | `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` | publish | Trusted publishing and provenance. Set by Actions with `id-token: write` |
 | `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` | plan, publish, finalize | Outputs and the job summary |
 | `NO_COLOR`, `CI` | all | Output formatting |

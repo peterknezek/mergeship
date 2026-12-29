@@ -37,11 +37,21 @@ export interface Platform {
   };
 }
 
+/**
+ * What `actions/setup-node` before version 7 exports as NODE_AUTH_TOKEN if it is given a
+ * `registry-url` and no token.
+ */
+const SETUP_NODE_PLACEHOLDER = "XXXXX-XXXXX-XXXXX-XXXXX";
+
 /** Reads the environment. An empty variable counts as missing, as GitHub Actions passes them. */
 export function readPlatform(
   env: Record<string, string | undefined>,
 ): Platform {
   const read = (name: string) => env[name]?.trim() || undefined;
+  const readToken = (name: string) => {
+    const token = read(name);
+    return token === SETUP_NODE_PLACEHOLDER ? undefined : token;
+  };
   const refuse = (name: string, expected: string) =>
     new MergeshipError({
       exitCode: ExitCode.usage,
@@ -67,7 +77,7 @@ export function readPlatform(
     environment: env,
     registry: {
       url: address("NPM_CONFIG_REGISTRY", "https://registry.npmjs.org"),
-      token: read("NPM_TOKEN") ?? read("NODE_AUTH_TOKEN"),
+      token: readToken("NPM_TOKEN") ?? readToken("NODE_AUTH_TOKEN"),
     },
     idTokens:
       read(idTokenUrl) !== undefined && idTokenToken !== undefined
