@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   git,
@@ -111,6 +111,70 @@ test("non-conventional commits are reported and ignored", () => {
   expect(result.stdout).toBe("1.0.1\n");
   expect(result.stderr).toMatch(
     /warning: 1 commit is not conventional and ignored:\n {2}[0-9a-f]{7} Update stuff/,
+  );
+});
+
+test("a commit and its revert cancel out", () => {
+  const project = repo()
+    .commit("feat: a")
+    .tag("v1.2.3")
+    .commit("feat: b")
+    .commit('Revert "feat: b" (#2)');
+  const nothing = project.plan();
+  expect(nothing.exitCode).toBe(0);
+  expect(nothing.stdout).toBe("");
+  expect(nothing.stderr).toContain(
+    "No release: the 2 commits since v1.2.3 are reverted.",
+  );
+  expect(nothing.stderr).not.toContain("warning");
+  expect(project.commit("fix: c").plan().stdout).toBe("1.2.4\n");
+});
+
+test("understands the reverts that git writes", () => {
+  const project = repo().commit("feat: a").tag("v1.2.3");
+  writeFileSync(join(project.path, "b.txt"), "b");
+  project.git("add", "b.txt");
+  project.commit("feat: b");
+  const versions = Array.from({ length: 4 }, () => {
+    project.git("revert", "--no-edit", "HEAD");
+    return project.plan().stdout.trim();
+  });
+  expect(versions).toEqual(["", "1.3.0", "", "1.3.0"]);
+});
+
+test("a revert of a released commit is a patch", () => {
+  const result = repo()
+    .commit("feat: a")
+    .tag("v1.2.3")
+    .commit('Revert "feat: a"')
+    .plan();
+  expect(result.stdout).toBe("1.2.4\n");
+  expect(result.stderr).not.toContain("warning");
+});
+
+test("a skipped commit gives no release", () => {
+  const result = repo()
+    .commit("feat: a")
+    .tag("v1.2.3")
+    .commit("feat: b [skip release]")
+    .commit("docs: c")
+    .plan();
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain(
+    "No release: the 2 commits since v1.2.3 are skipped, docs.",
+  );
+});
+
+test("a skip marker on a breaking change is ignored with a warning", () => {
+  const result = repo()
+    .commit("feat: a")
+    .tag("v1.2.3")
+    .commit("fix: b [skip release]\n\nBREAKING CHANGE: c")
+    .plan();
+  expect(result.stdout).toBe("2.0.0\n");
+  expect(result.stderr).toMatch(
+    /warning: 1 commit is breaking, so the skip marker is ignored:\n {2}[0-9a-f]{7} fix: b/,
   );
 });
 

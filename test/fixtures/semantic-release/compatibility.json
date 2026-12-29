@@ -660,25 +660,6 @@
       "expected": "1.3.0"
     },
     {
-      "name": "feat, revert, and the Reapply that newer git writes",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
-          "message": "feat: a"
-        },
-        {
-          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
-          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
-        },
-        {
-          "sha": "74e20d666cd09250fe243e7d0cc503feb52493c2",
-          "message": "Reapply \"feat: a\"\n\nThis reverts commit bfb8f1c8545ded8670da7b112342b7313d8d2d92."
-        }
-      ],
-      "expected": null
-    },
-    {
       "name": "revert of a released commit",
       "last": "1.2.3",
       "commits": [
@@ -1284,6 +1265,27 @@
       ],
       "semanticRelease": "1.3.0",
       "mergeship": null
+    },
+    {
+      "name": "feat, revert, and the Reapply that newer git writes",
+      "why": "`Reapply` is a revert when its body names the SHA of a revert in the range",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        },
+        {
+          "sha": "74e20d666cd09250fe243e7d0cc503feb52493c2",
+          "message": "Reapply \"feat: a\"\n\nThis reverts commit bfb8f1c8545ded8670da7b112342b7313d8d2d92."
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.3.0"
     },
     {
       "name": "revert of a released commit without a SHA",

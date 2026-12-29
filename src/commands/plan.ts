@@ -1,6 +1,7 @@
 import { openGit } from "../adapters/git.ts";
 import { type Bump, bumpFor } from "../core/bump.ts";
-import { parse } from "../core/commit.ts";
+import { ignoresSkipMarker, parse } from "../core/commit.ts";
+import { classify, type Range } from "../core/range.ts";
 import type { ParsedCommit } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
 import { type LastRelease, lastRelease, nextRelease } from "../core/version.ts";
@@ -37,7 +38,8 @@ export async function plan({
   const sha = await plannedSha(git, cwd);
   const last = lastRelease(await git.tagsMergedInto(sha), tagPrefix);
   const commits = (await git.commits({ from: last?.sha, to: sha })).map(parse);
-  const bump = bumpFor(commits);
+  const range = classify(commits);
+  const bump = bumpFor(range.counted);
   const next = nextRelease(last?.version, bump, tagPrefix);
 
   const lines = commits.map(describe);
@@ -48,16 +50,12 @@ export async function plan({
   log.info(`bump          ${bump}`);
   log.info(`next version  ${next?.version ?? "none"}`);
 
-  const ignored = commits.filter((commit) => !commit.conventional);
-  if (ignored.length > 0) {
-    const verb = ignored.length === 1 ? "is" : "are";
-    log.warn(
-      [
-        `${count(ignored.length)} ${verb} not conventional and ignored:`,
-        ...ignored.map(describe),
-      ].join("\n  "),
-    );
-  }
+  warnAbout(range.ignored, "not conventional and ignored", log);
+  warnAbout(
+    range.counted.filter(ignoresSkipMarker),
+    "breaking, so the skip marker is ignored",
+    log,
+  );
 
   const decided = {
     ...(last && { previous: last.version.join(".") }),
@@ -65,7 +63,7 @@ export async function plan({
     sha,
   };
   if (!next) {
-    const reason = whyNoRelease(commits, last);
+    const reason = whyNoRelease(commits, range, last);
     log.info(reason);
     return { released: false, reason, ...decided };
   }
@@ -119,14 +117,31 @@ function describe(commit: ParsedCommit): string {
   return `${commit.sha.slice(0, 7)} ${printable(commit.header)}`;
 }
 
+function warnAbout(commits: ParsedCommit[], are: string, log: Log): void {
+  if (commits.length === 0) return;
+  const verb = commits.length === 1 ? "is" : "are";
+  log.warn(
+    [`${count(commits.length)} ${verb} ${are}:`, ...commits.map(describe)].join(
+      "\n  ",
+    ),
+  );
+}
+
 function whyNoRelease(
   commits: ParsedCommit[],
+  { reverted, skipped }: Range,
   last: LastRelease | undefined,
 ): string {
   const since = last ? ` since ${last.tag}` : "";
   if (commits.length === 0) return `No release: there are no commits${since}.`;
+  const leftOut = new Map([
+    ...reverted.map((commit) => [commit, "reverted"] as const),
+    ...skipped.map((commit) => [commit, "skipped"] as const),
+  ]);
   const types = new Set(
-    commits.map((commit) => commit.type ?? "not conventional"),
+    commits.map(
+      (commit) => leftOut.get(commit) ?? commit.type ?? "not conventional",
+    ),
   );
   const verb = commits.length === 1 ? "is" : "are";
   return `No release: the ${count(commits.length)}${since} ${verb} ${[...types].join(", ")}. This is not an error.`;
