@@ -16,7 +16,7 @@ export function logDecision(
 ): void {
   const lines = commits.map(describe);
   log.info(
-    `last release  ${last ? `${last.tag} (${count(commits.length)} ago${lastHasTag ? "" : ", not tagged"})` : "none"}`,
+    `last release  ${last ? `${printable(last.tag)} (${count(commits.length)} ago${lastHasTag ? "" : ", not tagged"})` : "none"}`,
   );
   log.info(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
   log.info(`bump          ${bump}`);
@@ -34,7 +34,7 @@ export function whyNoRelease(
   { commits, range: { reverted, skipped } }: Changes,
   last: Release | undefined,
 ): string {
-  const since = last ? ` since ${last.tag}` : "";
+  const since = last ? ` since ${printable(last.tag)}` : "";
   if (commits.length === 0) return `No release: there are no commits${since}.`;
   const leftOut = new Map<ParsedCommit, string>([
     ...reverted.map((commit) => [commit, "reverted"] as const),

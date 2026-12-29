@@ -22,6 +22,7 @@ import { ExitCode, MergeshipError } from "./commands/errors.ts";
 import type { Log } from "./commands/log.ts";
 import { readPlatform } from "./commands/platform.ts";
 import { loadSettings, projectRoot } from "./commands/settings.ts";
+import { reason } from "./core/text.ts";
 
 async function main(args: string[], log: Log): Promise<Result> {
   if (args.includes("--quiet") && args.includes("--verbose"))
@@ -126,7 +127,10 @@ function report(error: unknown, output: Output): number {
   }
   const { message, exitCode } = new MergeshipError({
     exitCode: ExitCode.internal,
-    what: `Unexpected error: ${error instanceof Error ? error.message : error}`,
+    what: `Unexpected error: ${reason(error)}`,
+    // It can come after an upload or a tag.
+    state:
+      "It is not known whether anything was changed. The log above says what was done.",
     next: "This may be a bug in mergeship. Run again with --verbose and report the output.",
   });
   output.error(indent(message));

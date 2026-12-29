@@ -9,7 +9,7 @@ import { runInShell } from "../adapters/shell.ts";
 import { commandNotes } from "../core/command-notes.ts";
 import { logLines } from "../core/log-lines.ts";
 import type { Plan } from "../core/schema.ts";
-import { printable } from "../core/text.ts";
+import { reason } from "../core/text.ts";
 import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
 import type { Settings } from "./settings.ts";
@@ -115,9 +115,7 @@ export async function notesFromCommand(
       ? useDefault(`The notes from the notes command ${checked.problem}.`)
       : checked.notes;
   } catch (error) {
-    return useDefault(
-      `The notes command cannot be run: ${printable((error as Error).message)}`,
-    );
+    return useDefault(`The notes command cannot be run: ${reason(error)}`);
   } finally {
     cleanUp();
   }
@@ -146,8 +144,6 @@ function removeQuietly(folder: string, log: Log): void {
   try {
     removeFolder(folder);
   } catch (error) {
-    log.debug(
-      `The folder ${folder} cannot be removed: ${printable((error as Error).message)}`,
-    );
+    log.debug(`The folder ${folder} cannot be removed: ${reason(error)}`);
   }
 }

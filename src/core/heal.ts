@@ -110,3 +110,34 @@ async function highestFinalized({
     if (await hasGitHubRelease(release.tag)) return release;
   return undefined;
 }
+
+/**
+ * The published versions that have no release tag, highest first. Asks nobody, so it leaves out
+ * those whose commit takes a request to find. Versions below every tag are older than the tags.
+ */
+export function publishedWithoutTag({
+  last,
+  tags,
+  versions,
+  history,
+}: {
+  /** The last release, which can be known only from the registry. */
+  last: Version | undefined;
+  /** The release tags in this history, highest first. */
+  tags: Release[];
+  versions: PublishedVersion[];
+  history: ReadonlySet<string>;
+}): Version[] {
+  const lowest = tags.at(-1);
+  const same = (a: Version, b: Version) => compare(a, b) === 0;
+  return versions
+    .filter(
+      ({ version, gitHead }) =>
+        lowest !== undefined &&
+        compare(version, lowest.version) > 0 &&
+        !tags.some((tag) => same(tag.version, version)) &&
+        ((gitHead !== undefined && history.has(gitHead)) ||
+          (last !== undefined && same(last, version))),
+    )
+    .map(({ version }) => version);
+}

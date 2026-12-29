@@ -77,6 +77,16 @@ test("a missing git says what to do", () => {
   expect(result.stderr).not.toContain("bug in mergeship");
 });
 
+test("text from a repository cannot pose as a command to GitHub Actions", () => {
+  const { path } = repo().commit("feat: a");
+  const config = '[core]\n\trepositoryformatversion = "##[error]x"\n';
+  writeFileSync(join(path, ".git/config"), config);
+  const { exitCode, stderr } = mergeship(path, "plan", "--dry-run");
+  expect(exitCode).toBe(2);
+  expect(stderr).toContain("## [error]x");
+  expect(stderr).not.toContain("##[");
+});
+
 test("a damaged repository gives a full message, and a stack trace only with --verbose", () => {
   const project = repo().commit("feat: a").commit("feat: b");
   const parent = project.git("rev-parse", "HEAD~1");
@@ -86,7 +96,8 @@ test("a damaged repository gives a full message, and a stack trace only with --v
   );
   const result = project.plan();
   expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("Nothing was changed.");
+  expect(result.stderr).not.toContain("Nothing was changed.");
+  expect(result.stderr).toContain("not known whether anything was changed");
   expect(result.stderr).toContain("--verbose");
   expect(result.stderr).not.toContain("    at ");
   expect(project.plan("--verbose").stderr).toContain("    at ");

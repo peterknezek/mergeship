@@ -3,7 +3,7 @@ import { readDataFile } from "../adapters/data-file.ts";
 import { writeText } from "../adapters/files.ts";
 import { type Git, openGit } from "../adapters/git.ts";
 import { isVersion, stampJson } from "../core/stamp.ts";
-import { printable } from "../core/text.ts";
+import { printable, reason } from "../core/text.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Log } from "./log.ts";
 
@@ -41,7 +41,7 @@ export async function checkedOut(git: Git, cwd: string): Promise<string> {
   if (sha !== undefined) return sha;
   throw new MergeshipError({
     exitCode: ExitCode.usage,
-    what: `There is no git commit in ${cwd}, so the version could not name its source.`,
+    what: `There is no git commit in ${printable(cwd)}, so the version could not name its source.`,
     next: "Run in a checkout of the planned commit, or name its folder with --cwd.",
   });
 }
@@ -60,7 +60,7 @@ export function stampFiles(
   if (changes[0]?.file !== "package.json")
     throw new MergeshipError({
       exitCode: ExitCode.usage,
-      what: `There is no package.json in ${cwd}.`,
+      what: `There is no package.json in ${printable(cwd)}.`,
       next: "Name the folder of the package with --cwd.",
     });
   const written: string[] = [];
@@ -70,7 +70,7 @@ export function stampFiles(
     } catch (error) {
       throw new MergeshipError({
         exitCode: ExitCode.usage,
-        what: `${file} cannot be written: ${printable((error as Error).message)}`,
+        what: `${file} cannot be written: ${reason(error)}`,
         ...(written.length > 0 && {
           state: `Only ${written.join()} was changed, in the working copy.`,
         }),
@@ -103,7 +103,7 @@ function stamped(
   if (read.state !== "ready")
     throw new MergeshipError({
       exitCode: ExitCode.usage,
-      what: `${path} cannot be stamped: ${printable(read.reason)}`,
+      what: `${printable(path)} cannot be stamped: ${printable(read.reason)}`,
       next: `Correct ${file}, then run again.`,
     });
   return { file, text: stampJson(text, values) };

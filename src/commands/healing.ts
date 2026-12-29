@@ -6,12 +6,14 @@ import {
   type Healing,
   type LeftOut,
   MAX_LOOKS,
+  publishedWithoutTag,
   type Unfinalized,
 } from "../core/heal.ts";
 import { defaultNotes } from "../core/notes.ts";
 import { compareUrl } from "../core/plan.ts";
 import type { HealEntry } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
+import type { NextRelease } from "../core/version.ts";
 import { addPullRequests, readChanges } from "./changes.ts";
 import { MergeshipError } from "./errors.ts";
 import type { FoundRelease } from "./last-release.ts";
@@ -27,23 +29,30 @@ export interface HealingOptions {
   /** Missing if publishing is disabled. */
   published: PublishedPackage | undefined;
   log: Log;
+  /** What this run releases. Missing if there is nothing new. */
+  next: NextRelease | undefined;
 }
 
 /**
  * The unfinalized releases with their notes, oldest first. A release must not wait for this, so
- * any failed request is a warning, and a later run looks again.
+ * any failed request is only a warning.
  */
 export async function planHealing(
   git: Git,
-  { found, settings, github, published, log }: HealingOptions,
+  { found, settings, github, published, log, next }: HealingOptions,
 ): Promise<HealEntry[]> {
   const { repository } = github;
   // Only a dry run gets this far without it.
   if (repository === undefined || found.tags.length === 0) return [];
   if (github.token === undefined) {
-    const skipped = "Releases to heal are not looked for without GITHUB_TOKEN.";
-    if (found.lastHasTag) log.info(skipped);
-    else log.warn(skipped);
+    const lost = next !== undefined && untagged(found).length > 0;
+    const text = notLookedFor(
+      "Releases to heal are not looked for without GITHUB_TOKEN.",
+      found,
+      next,
+    );
+    if (found.lastHasTag && !lost) log.info(text);
+    else log.warn(text);
     return [];
   }
 
@@ -60,11 +69,10 @@ export async function planHealing(
       isTaken: git.tagExists,
     });
   } catch (error) {
-    const reason = whatFailed(error);
-    if (reason === undefined) throw error;
-    log.warn(
-      `Looking for releases to heal is left to a later run. ${printable(reason)}`,
-    );
+    const what = whatFailed(error);
+    if (what === undefined) throw error;
+    const why = `Releases to heal cannot be looked for. ${printable(what)}`;
+    log.warn(notLookedFor(why, found, next));
     return [];
   }
 
@@ -93,14 +101,40 @@ export async function planHealing(
   return entries;
 }
 
+const untagged = ({ last, ...known }: FoundRelease) =>
+  publishedWithoutTag({ last: last?.version, ...known });
+
+/** Healing starts at the highest finalized release, so a new one ends it for all before it. */
+function notLookedFor(
+  why: string,
+  found: FoundRelease,
+  next: NextRelease | undefined,
+): string {
+  const versions = untagged(found).map((version) => version.join("."));
+  return [
+    why,
+    next
+      ? `Once ${next.version} is finalized, no later run heals an older release.`
+      : "This is left to a later run.",
+    ...(versions.length > 0
+      ? [`Published without a tag: ${versions.join(", ")}.`]
+      : []),
+    ...(next
+      ? [
+          "To heal older releases, solve this and run plan again before this release goes on.",
+        ]
+      : []),
+  ].join("\n  ");
+}
+
 /** Looks up the GitHub release of a tag, and asks only once if the project has none at all. */
 function lookUp(github: GitHub): (tag: string) => Promise<boolean> {
   let any: boolean | undefined;
   return async (tag) => {
     if (any === false) return false;
-    if (await github.releaseOf(tag)) return true;
+    if (await github.gitHubReleaseOf(tag)) return true;
     // Also tells a missing GitHub release from a repository that the token cannot see.
-    any ??= await github.hasReleases();
+    any ??= await github.hasGitHubReleases();
     return false;
   };
 }

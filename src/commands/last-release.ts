@@ -4,6 +4,7 @@ import {
   type PassedOver,
   type PublishedVersion,
 } from "../core/registry.ts";
+import { printable } from "../core/text.ts";
 import { type Release, releaseTags } from "../core/version.ts";
 import type { Log } from "./log.ts";
 import type { PublishedPackage } from "./published.ts";
@@ -61,7 +62,7 @@ export async function findRelease(
 
 function ofUnknownOrigin(unknown: PassedOver[], prefix: string): string {
   const versions = unknown.map(({ version }) => version.join("."));
-  const tags = versions.map((version) => prefix + version);
+  const tags = versions.map((version) => printable(prefix + version));
   return [
     `Not counted, because mergeship cannot tell which commit it was built from: ${versions.join(", ")}.`,
     `If it was built from this history, tag its commit: ${tags.join(", ")}.`,

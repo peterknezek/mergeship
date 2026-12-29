@@ -293,6 +293,7 @@ Every error says what happened, what was changed, and what to do next. Usually y
 | `finalize` of the **first release** | **Run the failed jobs again yourself.** The next merge does not heal it |
 
 - The plan is kept for 7 days, so run failed jobs again within that time. For a first release that is older, create the tag and the GitHub release by hand on the commit it was built from.
+- If `plan` warns that releases to heal cannot be looked for, GitHub did not answer. The new release goes on, and after it the older ones are no longer healed. If the warning names a version without a tag, cancel the run before `publish`, and run it again later.
 - "Not published, because a higher version is already released" on an old run needs no action. The higher version contains its commits.
 
 ### Protected tags

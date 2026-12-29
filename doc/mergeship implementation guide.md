@@ -829,7 +829,7 @@ How plan finds them:
 
 With no finalized release, nothing is healed. This keeps mergeship from tagging a project's old hand-published versions when it is adopted. The cost is that if the very first release fails to finalize, that job must be re-run by hand.
 
-If GitHub releases cannot be read, plan logs a warning and leaves healing to a later run.
+If GitHub releases cannot be read, plan logs a warning and heals nothing in this run. A new release still goes on. Finalizing it makes it the highest finalized release, so no later run looks at the older ones again. The warning therefore says so, names the published versions without a tag, and asks to run plan again before the release goes on. With nothing new to release, a later run looks again.
 
 Healed releases get default notes for their own commit range. Plan renders them, because finalize has no checkout. The notes command is not run for a healed release.
 
@@ -902,7 +902,7 @@ error: npm rejected the publish of mocks-to-msw@1.3.0 (403 Forbidden).
 
 - Do not roll back by deleting a tag or unpublishing a version. The design avoids needing rollback; a cleanup step that itself can fail makes things worse.
 - Do not retry a publish automatically more than the confirm loop in section 9. A second upload attempt after an ambiguous failure can itself fail with “version exists”; the idempotency check on re-run handles that case properly.
-- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal, which a later run repeats.
+- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal. A later run repeats that only if nothing new was released in between (section 10).
 
 ## 12. GitHub Actions
 
@@ -1168,7 +1168,7 @@ Global flags can stand before or after the command, and the flags of a command o
 | Code | Meaning | Examples |
 | --- | --- | --- |
 | 0 | Success, including “no release” and “already done” | No releasable commits; tag already exists on the planned SHA |
-| 1 | Unexpected internal error | A bug; prints a stack trace with `--verbose` |
+| 1 | Unexpected internal error | A bug; prints a stack trace with `--verbose`, and does not claim that nothing was changed |
 | 2 | Usage or configuration error | Unknown flag; invalid config key; shallow clone; the project names another registry |
 | 3 | Preflight or identity check failed | Token rejected; version taken by unrelated history; not on the release branch; workflow not trusted by the registry |
 | 4 | Remote operation failed | Registry or GitHub API error after retries |

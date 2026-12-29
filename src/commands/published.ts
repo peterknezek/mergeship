@@ -148,14 +148,19 @@ export function loadManifest(root: string): Manifest {
   const file = readDataFile(path, JSON.parse);
   switch (file.state) {
     case "missing":
-      throw refuse(`There is no package.json in ${root}.`);
+      throw refuse(`There is no package.json in ${printable(root)}.`);
     case "unreadable":
-      throw refuse(`${path} cannot be read: ${printable(file.reason)}`);
+      throw refuse(
+        `${printable(path)} cannot be read: ${printable(file.reason)}`,
+      );
     case "invalid":
-      throw refuse(`${path} is not valid JSON: ${printable(file.reason)}`);
+      throw refuse(
+        `${printable(path)} is not valid JSON: ${printable(file.reason)}`,
+      );
     case "ready": {
       const read = readPackage(file.content);
-      if ("problem" in read) throw refuse(`${path} ${read.problem}.`);
+      if ("problem" in read)
+        throw refuse(`${printable(path)} ${read.problem}.`);
       return { name: read.name, content: file.content };
     }
   }

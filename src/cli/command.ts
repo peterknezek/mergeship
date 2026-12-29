@@ -2,6 +2,7 @@ import { ExitCode, MergeshipError } from "../commands/errors.ts";
 import type { Log } from "../commands/log.ts";
 import type { Platform } from "../commands/platform.ts";
 import type { SettingKey, Settings } from "../commands/settings.ts";
+import { printable } from "../core/text.ts";
 
 export interface Flag {
   type: "string" | "boolean";
@@ -65,7 +66,7 @@ export function defineCommand<const F extends Flags>(
 export function usageError(what: string): MergeshipError {
   return new MergeshipError({
     exitCode: ExitCode.usage,
-    what,
+    what: printable(what),
     next: "Run `mergeship help` to see the commands and flags.",
   });
 }

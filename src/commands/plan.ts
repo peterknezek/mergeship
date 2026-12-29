@@ -4,7 +4,7 @@ import { defaultNotes } from "../core/notes.ts";
 import { summary } from "../core/outputs.ts";
 import { compareUrl, planCommit, repositoryOf } from "../core/plan.ts";
 import { type Plan, type PlanCommit, SCHEMA_VERSION } from "../core/schema.ts";
-import { printable } from "../core/text.ts";
+import { printable, reason } from "../core/text.ts";
 import { nextRelease } from "../core/version.ts";
 import { addSummary, setOutputs } from "./actions.ts";
 import { addPullRequests, type Changes, readChanges } from "./changes.ts";
@@ -67,8 +67,8 @@ export async function plan({
   const bump = bumpFor(changes.range.counted);
   const next = nextRelease(last?.version, bump, prefix);
   logDecision(found, changes, { bump, next }, log);
-  const reason = next ? undefined : whyNoRelease(changes, last);
-  if (reason !== undefined) log.info(reason);
+  const why = next ? undefined : whyNoRelease(changes, last);
+  if (why !== undefined) log.info(why);
 
   if (next) {
     await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
@@ -95,7 +95,7 @@ export async function plan({
 
   const decision: Decision = {
     released: next !== undefined,
-    ...(reason !== undefined && { reason }),
+    ...(why !== undefined && { reason: why }),
     ...next,
     ...(last && { previous: last.version.join(".") }),
     bump,
@@ -107,6 +107,7 @@ export async function plan({
     github,
     published,
     log,
+    next,
   });
   const files = target && openPlanDir(planDir);
   if (files) {
@@ -190,13 +191,13 @@ export async function plannedSha(git: Git, cwd: string): Promise<string> {
     case "empty":
       throw new MergeshipError({
         exitCode: ExitCode.usage,
-        what: `The repository in ${cwd} has no commits yet.`,
+        what: `The repository in ${printable(cwd)} has no commits yet.`,
         next: "Commit something first.",
       });
     case "unreadable":
       throw new MergeshipError({
         exitCode: ExitCode.usage,
-        what: `Git cannot read a repository in ${cwd}: ${checkout.reason}`,
+        what: `Git cannot read a repository in ${printable(cwd)}: ${reason(checkout.reason)}`,
         next: "Check that git is installed, and name the repository's folder with --cwd.",
       });
   }
