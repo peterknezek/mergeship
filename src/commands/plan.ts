@@ -1,22 +1,38 @@
 import { openGit } from "../adapters/git.ts";
-import { bumpFor } from "../core/bump.ts";
+import { type Bump, bumpFor } from "../core/bump.ts";
 import { parse } from "../core/commit.ts";
 import type { ParsedCommit } from "../core/schema.ts";
+import { printable } from "../core/text.ts";
 import { type LastRelease, lastRelease, nextRelease } from "../core/version.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
+import type { Log } from "./log.ts";
 
 export interface PlanOptions {
   cwd: string;
   tagPrefix: string;
-  log: (line: string) => void;
+  log: Log;
 }
 
-/** Decides the next version without changing anything. Undefined means no release. */
+/** The fields have the names and meaning they have in `plan.json`. */
+export interface PlanResult {
+  /** The plan contains a release. It is not published yet. */
+  released: boolean;
+  /** Set when there is no release. */
+  reason?: string;
+  version?: string;
+  /** Missing before the first release. */
+  previous?: string;
+  bump: Bump;
+  tag?: string;
+  sha: string;
+}
+
+/** Decides the next version without changing anything. */
 export async function plan({
   cwd,
   tagPrefix,
   log,
-}: PlanOptions): Promise<string | undefined> {
+}: PlanOptions): Promise<PlanResult> {
   const git = openGit(cwd);
   const sha = await plannedSha(git, cwd);
   const last = lastRelease(await git.tagsMergedInto(sha), tagPrefix);
@@ -25,25 +41,33 @@ export async function plan({
   const next = nextRelease(last?.version, bump, tagPrefix);
 
   const lines = commits.map(describe);
-  log(
+  log.info(
     `last release  ${last ? `${last.tag} (${count(commits.length)} ago)` : "none"}`,
   );
-  log(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
-  log(`bump          ${bump}`);
-  log(`next version  ${next?.version ?? "none"}`);
+  log.info(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
+  log.info(`bump          ${bump}`);
+  log.info(`next version  ${next?.version ?? "none"}`);
 
   const ignored = commits.filter((commit) => !commit.conventional);
   if (ignored.length > 0) {
     const verb = ignored.length === 1 ? "is" : "are";
-    log(
-      `warning: ${count(ignored.length)} ${verb} not conventional and ignored:`,
+    log.warn(
+      [
+        `${count(ignored.length)} ${verb} not conventional and ignored:`,
+        ...ignored.map(describe),
+      ].join("\n  "),
     );
-    for (const commit of ignored) log(`  ${describe(commit)}`);
   }
 
+  const decided = {
+    ...(last && { previous: last.version.join(".") }),
+    bump,
+    sha,
+  };
   if (!next) {
-    log(whyNoRelease(commits, last));
-    return undefined;
+    const reason = whyNoRelease(commits, last);
+    log.info(reason);
+    return { released: false, reason, ...decided };
   }
 
   // A tag in this history would have been the last release, so this one is not.
@@ -54,7 +78,7 @@ export async function plan({
       next: "Find out where the tag came from, then remove or fix it by hand.",
     });
   }
-  return next.version;
+  return { released: true, ...next, ...decided };
 }
 
 async function plannedSha(
@@ -90,16 +114,9 @@ function count(commits: number): string {
   return commits === 1 ? "1 commit" : `${commits} commits`;
 }
 
-/**
- * Commit text is untrusted. Without control characters it cannot drive the terminal. GitHub
- * Actions reads `::error::` at the start of a line and `##[error]` anywhere as commands, so
- * the line starts with the SHA and `##[` is split.
- */
+/** Starts with the SHA, because a line must not start with text from a commit. */
 function describe(commit: ParsedCommit): string {
-  const header = commit.header
-    .replace(/\p{Cc}/gu, "")
-    .replaceAll("##[", "## [");
-  return `${commit.sha.slice(0, 7)} ${header}`;
+  return `${commit.sha.slice(0, 7)} ${printable(commit.header)}`;
 }
 
 function whyNoRelease(

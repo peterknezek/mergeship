@@ -1,0 +1,59 @@
+import { ExitCode, MergeshipError } from "../commands/errors.ts";
+import type { Log } from "../commands/log.ts";
+import type { SettingKey, Settings } from "../commands/settings.ts";
+
+export interface Flag {
+  type: "string" | "boolean";
+  short?: string;
+  /** Name of the value in the help text, for a string flag. */
+  placeholder?: string;
+  description: string;
+  /** The config key this flag overrides. It ends up in `settings`, already checked. */
+  setting?: SettingKey;
+}
+
+export type Flags = Record<string, Flag>;
+
+export type FlagValues<F extends Flags = Flags> = {
+  [K in keyof F]?: F[K]["type"] extends "boolean" ? boolean : string;
+};
+
+/** What every command gets, whatever its own flags are. */
+export interface Context {
+  cwd: string;
+  settings: Settings;
+  log: Log;
+}
+
+export interface Result {
+  /** Printed to standard output in plain mode. Nothing is printed without it. */
+  text?: string | undefined;
+  /** Printed to standard output with --json. */
+  json: object;
+}
+
+interface Definition<F extends Flags> {
+  name: string;
+  /** How to call the command, without `mergeship`. */
+  usage: string;
+  summary: string;
+  flags: F;
+  run(context: Context, flags: FlagValues<F>): Promise<Result>;
+}
+
+export type Command = Definition<Flags>;
+
+/** Gives `run` the types of the command's own flags. */
+export function defineCommand<const F extends Flags>(
+  command: Definition<F>,
+): Command {
+  return command as unknown as Command;
+}
+
+export function usageError(what: string): MergeshipError {
+  return new MergeshipError({
+    exitCode: ExitCode.usage,
+    what,
+    next: "Run `mergeship help` to see the commands and flags.",
+  });
+}
