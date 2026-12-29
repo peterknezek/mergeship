@@ -121,7 +121,8 @@ function only(list: unknown): unknown {
   return Array.isArray(list) && list.length === 1 ? list[0] : undefined;
 }
 
-function fullSha(value: unknown): string | undefined {
+/** The value, if it is a full SHA. */
+export function fullSha(value: unknown): string | undefined {
   return typeof value === "string" &&
     /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
     ? value

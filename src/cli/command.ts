@@ -24,6 +24,8 @@ export interface Context {
   /** The repository root, or the given folder outside a repository. */
   cwd: string;
   settings: Settings;
+  /** The folder of the plan files, relative to the current one. */
+  planDir: string;
   platform: Platform;
   log: Log;
 }

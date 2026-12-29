@@ -12,6 +12,11 @@ export const GLOBAL_FLAGS = {
     placeholder: "path",
     description: "Config file (default: mergeship.toml, if there is one)",
   },
+  "plan-dir": {
+    type: "string",
+    placeholder: "path",
+    description: "Folder of the plan files (default: .mergeship)",
+  },
   json: {
     type: "boolean",
     description: "Print the result as one JSON object",

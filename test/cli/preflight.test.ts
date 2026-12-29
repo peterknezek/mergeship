@@ -4,11 +4,7 @@ import { join } from "node:path";
 import { startServer } from "../server/server.ts";
 import { mergeshipAt, repo } from "./helpers.ts";
 
-/**
- * The checks that --dry-run skips. Without it plan cannot finish yet, so a run that passes them
- * ends with NOT_YET.
- */
-const NOT_YET = "Writing plan files is not supported yet";
+// The checks that --dry-run skips.
 
 const server = startServer();
 afterAll(server.stop);
@@ -35,8 +31,9 @@ const project = (config = "") => {
 test("the release branch is the default branch on GitHub", async () => {
   const path = project();
   const right = await plan(path, { ...ON_GITHUB, GITHUB_TOKEN: "gh-token" });
-  expect(right.stderr).toContain(NOT_YET);
-  expect(server.requests.at(-1)).toMatchObject({
+  expect(right.exitCode).toBe(0);
+  expect(server.requests).toContainEqual({
+    method: "GET",
     path: "/repos/octo/cat",
     token: "gh-token",
   });
@@ -56,9 +53,9 @@ test("--branch wins over the config file, and both over GitHub", async () => {
   const path = project('branch = "next"');
   const on = (branch: string, ...flags: string[]) =>
     plan(path, { ...ON_GITHUB, GITHUB_REF: `refs/heads/${branch}` }, ...flags);
-  expect((await on("next")).stderr).toContain(NOT_YET);
+  expect((await on("next")).exitCode).toBe(0);
   expect((await on("trunk")).exitCode).toBe(3);
-  expect((await on("a/b", "--branch", "a/b")).stderr).toContain(NOT_YET);
+  expect((await on("a/b", "--branch", "a/b")).exitCode).toBe(0);
   expect((await on("next", "--branch", "a/b")).exitCode).toBe(3);
   expect(server.requests.map(({ path }) => path)).not.toContain(
     "/repos/octo/cat",
@@ -81,7 +78,9 @@ test("outside GitHub Actions the checked-out branch counts", async () => {
   clone.git("fetch", "--quiet", "origin");
   clone.git("remote", "set-head", "origin", "main");
   clone.git("reset", "--quiet", "--hard", "origin/main");
-  expect((await plan(clone.path)).stderr).toContain(NOT_YET);
+  // The address of a real clone. It is not used here, only written to the plan.
+  clone.git("remote", "set-url", "origin", "https://github.com/octo/cat.git");
+  expect((await plan(clone.path)).exitCode).toBe(0);
   clone.checkout("-b", "topic");
   expect((await plan(clone.path)).stderr).toContain("The branch topic is not");
   clone.checkout("--detach");
@@ -141,8 +140,8 @@ for (const [name, workflow, warns] of [
       mkdirSync(join(path, ".github/workflows"), { recursive: true });
       writeFileSync(join(path, WORKFLOW), workflow);
     }
-    const { stderr } = await plan(path, IN_ACTIONS);
-    expect(stderr).toContain(NOT_YET);
+    const { stderr, exitCode } = await plan(path, IN_ACTIONS);
+    expect(exitCode).toBe(0);
     if (warns) expect(stderr).toContain(WARNING);
     else expect(stderr).not.toContain("warning:");
   });

@@ -23,16 +23,10 @@ for (const [args, named] of [
   });
 }
 
-test("plan without --dry-run is refused until plan files exist", () => {
-  const result = mergeship(repo().commit("feat: a").path, "plan");
-  expect(result.exitCode).toBe(2);
-  expect(result.stderr).toContain("--dry-run");
-});
-
 test("help and --version succeed anywhere", () => {
   const help = mergeship(tempFolder(), "help");
   expect(help.exitCode).toBe(0);
-  expect(help.stdout).toContain("mergeship plan --dry-run");
+  expect(help.stdout).toContain("mergeship plan ");
   const version = mergeship(tempFolder(), "--version");
   expect(version.exitCode).toBe(0);
   expect(version.stdout).toMatch(/^\d+\.\d+\.\d+\S*\n$/);
@@ -43,6 +37,7 @@ test("help for one command shows its flags", () => {
   expect(help.exitCode).toBe(0);
   expect(help.stdout).toContain("--tag-prefix <prefix>");
   expect(help.stdout).toContain("--json");
+  expect(help.stdout).toContain("--plan-dir <path>");
   expect(mergeship(tempFolder(), "plan", "--help").stdout).toBe(help.stdout);
 });
 

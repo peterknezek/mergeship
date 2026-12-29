@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { version as ownVersion } from "../package.json";
 import {
   type Command,
@@ -69,6 +69,7 @@ async function run(
   const {
     cwd: folder = ".",
     config,
+    "plan-dir": planDir,
     help: wantsHelp,
   } = values as FlagValues<typeof GLOBAL_FLAGS>;
   refuseExtra(positionals);
@@ -82,7 +83,18 @@ async function run(
     log,
   });
   const platform = readPlatform(process.env);
-  return command.run({ cwd, settings, platform, log }, values);
+  return command.run(
+    {
+      cwd,
+      settings,
+      // Relative, because the outputs name these files, and a later step can run in a container
+      // that has the folder somewhere else.
+      planDir: relative(".", planDir ?? join(cwd, ".mergeship")) || ".",
+      platform,
+      log,
+    },
+    values,
+  );
 }
 
 function settingFlags({ flags }: Command, values: FlagValues) {

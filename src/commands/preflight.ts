@@ -64,12 +64,12 @@ export async function checkVersionIsNew(
       );
 }
 
-/** Refuses to release from anything but the release branch. */
+/** Refuses to release from anything but the release branch, and returns its name. */
 export async function checkBranch(
   git: Git,
   configured: string | undefined,
   { github }: Platform,
-): Promise<void> {
+): Promise<string> {
   const release = configured ?? (await defaultBranch(git, github));
   const refuse = (what: string) =>
     new MergeshipError({
@@ -91,6 +91,7 @@ export async function checkBranch(
     throw refuse(
       `The branch ${printable(current)} is not the release branch ${printable(release)}.`,
     );
+  return release;
 }
 
 async function defaultBranch(
@@ -111,6 +112,16 @@ async function defaultBranch(
     exitCode: ExitCode.usage,
     what: "The release branch is not known.",
     next: "Name it with --branch or in mergeship.toml, or use --dry-run to plan on any branch.",
+  });
+}
+
+/** Refuses to plan a release for a repository that later steps could not find. */
+export function checkRepository(repository: string | undefined): string {
+  if (repository !== undefined) return repository;
+  throw new MergeshipError({
+    exitCode: ExitCode.usage,
+    what: "The repository on GitHub is not known, because the remote `origin` does not point there.",
+    next: "Set GITHUB_REPOSITORY to owner/repo, or use --dry-run to only look.",
   });
 }
 

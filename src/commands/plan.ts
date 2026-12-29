@@ -1,141 +1,175 @@
 import { type Git, openGit } from "../adapters/git.ts";
-import { type Bump, bumpFor } from "../core/bump.ts";
-import { ignoresSkipMarker, parse } from "../core/commit.ts";
-import { classify, type Range } from "../core/range.ts";
-import { findLastRelease, type PassedOver } from "../core/registry.ts";
-import type { ParsedCommit } from "../core/schema.ts";
+import { bumpFor } from "../core/bump.ts";
+import { defaultNotes } from "../core/notes.ts";
+import { summary } from "../core/outputs.ts";
+import { compareUrl, planCommit, repositoryOf } from "../core/plan.ts";
+import {
+  type HealEntry,
+  type Plan,
+  type PlanCommit,
+  SCHEMA_VERSION,
+} from "../core/schema.ts";
 import { printable } from "../core/text.ts";
-import { type LastRelease, lastRelease, nextRelease } from "../core/version.ts";
+import { nextRelease } from "../core/version.ts";
+import { addSummary, setOutputs } from "./actions.ts";
+import { addPullRequests, type Changes, readChanges } from "./changes.ts";
+import { logDecision, whyNoRelease } from "./decision-log.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
+import { findRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
+import { openPlanDir } from "./plan-dir.ts";
 import type { Platform } from "./platform.ts";
 import {
   checkBranch,
   checkConcurrency,
+  checkRepository,
   checkTagIsFree,
   checkVersionIsNew,
 } from "./preflight.ts";
-import { openPackage, type PublishedPackage } from "./published.ts";
+import { openPackage } from "./published.ts";
 import type { Settings } from "./settings.ts";
 
 export interface PlanOptions {
   /** The repository root. */
   cwd: string;
   settings: Settings;
+  /** Where the plan files go. */
+  planDir: string;
   platform: Platform;
-  /** Skips the checks that matter only for a real release. */
+  /** Writes no plan files, and skips the checks that matter only for a real release. */
   dryRun: boolean;
   log: Log;
 }
 
-/** The fields have the names and meaning they have in `plan.json`. */
-export interface PlanResult {
-  /** The plan contains a release. It is not published yet. */
-  released: boolean;
-  /** Set when there is no release. */
-  reason?: string;
-  version?: string;
-  /** Missing before the first release. */
-  previous?: string;
-  bump: Bump;
-  tag?: string;
-  sha: string;
-}
+/** The part of the plan that says what is released. */
+export type Decision = Pick<
+  Plan,
+  "released" | "reason" | "version" | "previous" | "bump" | "tag" | "sha"
+>;
 
-/** Decides the next version without changing anything. */
+/** Decides the next version, and changes nothing outside the plan folder. */
 export async function plan({
   cwd,
   settings,
+  planDir,
   platform,
   dryRun,
   log,
-}: PlanOptions): Promise<PlanResult> {
+}: PlanOptions): Promise<Decision> {
   const prefix = settings.tag_prefix;
   const git = openGit(cwd);
+  const github = await withRepository(platform.github, git);
+
   const sha = await plannedSha(git, cwd);
-  const tagged = lastRelease(await git.tagsMergedInto(sha), prefix);
   const published =
     settings["publish.registry"] === "none"
       ? undefined
       : openPackage(cwd, platform);
-  const { last, passedOver } = published
-    ? await searchRegistry(git, { sha, prefix, tagged, published })
-    : { last: tagged, passedOver: [] };
-  const commits = (await git.commits({ from: last?.sha, to: sha })).map(parse);
-  const range = classify(commits);
-  const bump = bumpFor(range.counted);
+  const found = await findRelease(git, { sha, prefix, published, log });
+  const { last, passedOver } = found;
+  const changes = await readChanges(git, { from: last?.sha, to: sha });
+  const bump = bumpFor(changes.range.counted);
   const next = nextRelease(last?.version, bump, prefix);
+  logDecision(found, changes, { bump, next }, log);
+  const reason = next ? undefined : whyNoRelease(changes, last);
+  if (reason !== undefined) log.info(reason);
 
-  const lines = commits.map(describe);
-  log.info(
-    `last release  ${last ? `${last.tag} (${count(commits.length)} ago${last === tagged ? "" : ", not tagged"})` : "none"}`,
-  );
-  log.info(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
-  log.info(`bump          ${bump}`);
-  log.info(`next version  ${next?.version ?? "none"}`);
+  if (next) {
+    await checkTagIsFree(git, next.tag);
+    await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
+    await published?.checkToken();
+  }
+  const target = dryRun
+    ? undefined
+    : {
+        branch: await checkBranch(git, settings.branch, platform),
+        repository: checkRepository(github.repository),
+      };
+  if (next && !dryRun) checkConcurrency(cwd, platform, log);
 
-  warnAbout(range.ignored, "not conventional and ignored", log);
-  warnAbout(
-    range.counted.filter(ignoresSkipMarker),
-    "breaking, so the skip marker is ignored",
-    log,
-  );
+  const linkTo = (to: string) =>
+    last && compareLink(github, { from: last.tag, to });
+  let notes = "";
+  if (next) {
+    await addPullRequests(changes, github, log);
+    notes = defaultNotes(changes.range.counted, {
+      headings: settings,
+      compareUrl: linkTo(next.tag),
+    });
+  }
 
-  const unknown = passedOver.filter(({ source }) => source === undefined);
-  if (unknown.length > 0) log.warn(ofUnknownOrigin(unknown, prefix));
-
-  const decided = {
+  const decision: Decision = {
+    released: next !== undefined,
+    ...(reason !== undefined && { reason }),
+    ...next,
     ...(last && { previous: last.version.join(".") }),
     bump,
     sha,
   };
-  if (!next) {
-    const reason = whyNoRelease(commits, range, last);
-    log.info(reason);
-    return { released: false, reason, ...decided };
+  const heal: HealEntry[] = [];
+  const files = target && openPlanDir(planDir);
+  if (files) {
+    const link = linkTo(sha);
+    const content: Plan = {
+      schema_version: SCHEMA_VERSION,
+      ...decision,
+      ...target,
+      ...(link !== undefined && { compare_url: link }),
+      created_at: new Date().toISOString(),
+      heal,
+      commits: await planCommits(git, changes),
+      default_notes: notes,
+    };
+    files.write(content, notes);
+    log.info(`plan          ${printable(files.planFile)}`);
   }
 
-  await checkTagIsFree(git, next.tag);
-  await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
-  await published?.checkToken();
-  if (!dryRun) {
-    await checkBranch(git, settings.branch, platform);
-    checkConcurrency(cwd, platform, log);
-  }
-  return { released: true, ...next, ...decided };
+  setOutputs(
+    platform,
+    {
+      released: String(decision.released),
+      version: decision.version,
+      tag: decision.tag,
+      sha,
+      bump,
+      previous: decision.previous,
+      heal: String(heal.length > 0),
+      "notes-file": files?.notesFile,
+      "plan-file": files?.planFile,
+    },
+    "Nothing outside the plan folder was changed.",
+  );
+  const { ignored } = changes.range;
+  addSummary(platform, summary(decision, { notes, ignored }), log);
+  return decision;
 }
 
-async function searchRegistry(
+async function planCommits(
   git: Git,
-  {
-    sha,
-    prefix,
-    tagged,
-    published,
-  }: {
-    sha: string;
-    prefix: string;
-    tagged: LastRelease | undefined;
-    published: PublishedPackage;
-  },
-) {
-  const versions = await published.versions();
-  return findLastRelease({
-    tagged,
-    published: versions,
-    history: versions.length > 0 ? await git.history(sha) : new Set(),
-    prefix,
-    sourceOf: published.sourceOf,
-  });
+  { remaining }: Changes,
+): Promise<PlanCommit[]> {
+  const files = await git.changedFiles(remaining.map(({ sha }) => sha));
+  return remaining.map((commit) =>
+    planCommit(commit, files.get(commit.sha) ?? []),
+  );
 }
 
-function ofUnknownOrigin(unknown: PassedOver[], prefix: string): string {
-  const versions = unknown.map(({ version }) => version.join("."));
-  const tags = versions.map((version) => prefix + version);
-  return [
-    `Not counted, because mergeship cannot tell which commit it was built from: ${versions.join(", ")}.`,
-    `If it was built from this history, tag its commit: ${tags.join(", ")}.`,
-  ].join("\n  ");
+/** Undefined if the repository is not known, which only a dry run allows. */
+function compareLink(
+  { serverUrl, repository }: Platform["github"],
+  { from, to }: { from: string; to: string },
+): string | undefined {
+  return repository && compareUrl({ serverUrl, repository, from, to });
+}
+
+/** On a laptop and on other CI systems, the remote tells which repository this is. */
+async function withRepository(
+  github: Platform["github"],
+  git: Git,
+): Promise<Platform["github"]> {
+  if (github.repository !== undefined) return github;
+  const remote = (await git.originUrl()) ?? "";
+  return { ...github, repository: repositoryOf(remote, github.serverUrl) };
 }
 
 async function plannedSha(git: Git, cwd: string): Promise<string> {
@@ -162,43 +196,4 @@ async function plannedSha(git: Git, cwd: string): Promise<string> {
         next: "Check that git is installed, and name the repository's folder with --cwd.",
       });
   }
-}
-
-function count(commits: number): string {
-  return commits === 1 ? "1 commit" : `${commits} commits`;
-}
-
-/** Starts with the SHA, because a line must not start with text from a commit. */
-function describe(commit: ParsedCommit): string {
-  return `${commit.sha.slice(0, 7)} ${printable(commit.header)}`;
-}
-
-function warnAbout(commits: ParsedCommit[], are: string, log: Log): void {
-  if (commits.length === 0) return;
-  const verb = commits.length === 1 ? "is" : "are";
-  log.warn(
-    [`${count(commits.length)} ${verb} ${are}:`, ...commits.map(describe)].join(
-      "\n  ",
-    ),
-  );
-}
-
-function whyNoRelease(
-  commits: ParsedCommit[],
-  { reverted, skipped }: Range,
-  last: LastRelease | undefined,
-): string {
-  const since = last ? ` since ${last.tag}` : "";
-  if (commits.length === 0) return `No release: there are no commits${since}.`;
-  const leftOut = new Map([
-    ...reverted.map((commit) => [commit, "reverted"] as const),
-    ...skipped.map((commit) => [commit, "skipped"] as const),
-  ]);
-  const types = new Set(
-    commits.map(
-      (commit) => leftOut.get(commit) ?? commit.type ?? "not conventional",
-    ),
-  );
-  const verb = commits.length === 1 ? "is" : "are";
-  return `No release: the ${count(commits.length)}${since} ${verb} ${[...types].join(", ")}. This is not an error.`;
 }
