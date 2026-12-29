@@ -1,16 +1,30 @@
-import { openGit } from "../adapters/git.ts";
+import { type Git, openGit } from "../adapters/git.ts";
 import { type Bump, bumpFor } from "../core/bump.ts";
 import { ignoresSkipMarker, parse } from "../core/commit.ts";
 import { classify, type Range } from "../core/range.ts";
+import { findLastRelease, type PassedOver } from "../core/registry.ts";
 import type { ParsedCommit } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
 import { type LastRelease, lastRelease, nextRelease } from "../core/version.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import type { Log } from "./log.ts";
+import type { Platform } from "./platform.ts";
+import {
+  checkBranch,
+  checkConcurrency,
+  checkTagIsFree,
+  checkVersionIsNew,
+} from "./preflight.ts";
+import { openPackage, type PublishedPackage } from "./published.ts";
+import type { Settings } from "./settings.ts";
 
 export interface PlanOptions {
+  /** The repository root. */
   cwd: string;
-  tagPrefix: string;
+  settings: Settings;
+  platform: Platform;
+  /** Skips the checks that matter only for a real release. */
+  dryRun: boolean;
   log: Log;
 }
 
@@ -31,20 +45,30 @@ export interface PlanResult {
 /** Decides the next version without changing anything. */
 export async function plan({
   cwd,
-  tagPrefix,
+  settings,
+  platform,
+  dryRun,
   log,
 }: PlanOptions): Promise<PlanResult> {
+  const prefix = settings.tag_prefix;
   const git = openGit(cwd);
   const sha = await plannedSha(git, cwd);
-  const last = lastRelease(await git.tagsMergedInto(sha), tagPrefix);
+  const tagged = lastRelease(await git.tagsMergedInto(sha), prefix);
+  const published =
+    settings["publish.registry"] === "none"
+      ? undefined
+      : openPackage(cwd, platform);
+  const { last, passedOver } = published
+    ? await searchRegistry(git, { sha, prefix, tagged, published })
+    : { last: tagged, passedOver: [] };
   const commits = (await git.commits({ from: last?.sha, to: sha })).map(parse);
   const range = classify(commits);
   const bump = bumpFor(range.counted);
-  const next = nextRelease(last?.version, bump, tagPrefix);
+  const next = nextRelease(last?.version, bump, prefix);
 
   const lines = commits.map(describe);
   log.info(
-    `last release  ${last ? `${last.tag} (${count(commits.length)} ago)` : "none"}`,
+    `last release  ${last ? `${last.tag} (${count(commits.length)} ago${last === tagged ? "" : ", not tagged"})` : "none"}`,
   );
   log.info(`commits       ${lines.join(`\n${" ".repeat(14)}`) || "none"}`);
   log.info(`bump          ${bump}`);
@@ -57,6 +81,9 @@ export async function plan({
     log,
   );
 
+  const unknown = passedOver.filter(({ source }) => source === undefined);
+  if (unknown.length > 0) log.warn(ofUnknownOrigin(unknown, prefix));
+
   const decided = {
     ...(last && { previous: last.version.join(".") }),
     bump,
@@ -68,21 +95,50 @@ export async function plan({
     return { released: false, reason, ...decided };
   }
 
-  // A tag in this history would have been the last release, so this one is not.
-  if (await git.tagExists(next.tag)) {
-    throw new MergeshipError({
-      exitCode: ExitCode.preflight,
-      what: `The tag ${next.tag} already exists, but not as a release in this history.`,
-      next: "Find out where the tag came from, then remove or fix it by hand.",
-    });
+  await checkTagIsFree(git, next.tag);
+  await checkVersionIsNew(git, { next, sha, prefix }, passedOver);
+  await published?.checkToken();
+  if (!dryRun) {
+    await checkBranch(git, settings.branch, platform);
+    checkConcurrency(cwd, platform, log);
   }
   return { released: true, ...next, ...decided };
 }
 
-async function plannedSha(
-  git: ReturnType<typeof openGit>,
-  cwd: string,
-): Promise<string> {
+async function searchRegistry(
+  git: Git,
+  {
+    sha,
+    prefix,
+    tagged,
+    published,
+  }: {
+    sha: string;
+    prefix: string;
+    tagged: LastRelease | undefined;
+    published: PublishedPackage;
+  },
+) {
+  const versions = await published.versions();
+  return findLastRelease({
+    tagged,
+    published: versions,
+    history: versions.length > 0 ? await git.history(sha) : new Set(),
+    prefix,
+    sourceOf: published.sourceOf,
+  });
+}
+
+function ofUnknownOrigin(unknown: PassedOver[], prefix: string): string {
+  const versions = unknown.map(({ version }) => version.join("."));
+  const tags = versions.map((version) => prefix + version);
+  return [
+    `Not counted, because mergeship cannot tell which commit it was built from: ${versions.join(", ")}.`,
+    `If it was built from this history, tag its commit: ${tags.join(", ")}.`,
+  ].join("\n  ");
+}
+
+async function plannedSha(git: Git, cwd: string): Promise<string> {
   const checkout = await git.checkout();
   switch (checkout.state) {
     case "ready":

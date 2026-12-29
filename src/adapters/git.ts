@@ -8,6 +8,8 @@ export type Checkout =
   | { state: "empty" }
   | { state: "unreadable"; reason: string };
 
+export type Git = ReturnType<typeof openGit>;
+
 export function openGit(cwd: string) {
   const run = (args: string[]) => $`git ${args}`.cwd(cwd).quiet().nothrow();
 
@@ -21,6 +23,13 @@ export function openGit(cwd: string) {
   }
 
   return {
+    /** The top folder of the working copy that contains `cwd`, if there is one. */
+    async root(): Promise<string | undefined> {
+      const { stdout, exitCode } = await run(["rev-parse", "--show-toplevel"]);
+      const path = stdout.toString().replace(/\r?\n$/, "");
+      return exitCode === 0 && path !== "" ? path : undefined;
+    },
+
     async checkout(): Promise<Checkout> {
       const shallow = await run(["rev-parse", "--is-shallow-repository"]);
       if (shallow.exitCode !== 0) {
@@ -39,6 +48,31 @@ export function openGit(cwd: string) {
       ]);
       if (head.exitCode !== 0) return { state: "empty" };
       return { state: "ready", headSha: head.stdout.toString().trim() };
+    },
+
+    /** The commit and all its ancestors. */
+    async history(sha: string): Promise<Set<string>> {
+      return new Set((await read(["rev-list", sha, "--"])).split("\n"));
+    },
+
+    /** False also if one of the commits is not in this clone. */
+    async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+      const args = ["merge-base", "--is-ancestor", ancestor, descendant];
+      return (await run(args)).exitCode === 0;
+    },
+
+    /** The branch that is checked out, or undefined for a detached commit. */
+    async currentBranch(): Promise<string | undefined> {
+      const { stdout } = await run(["symbolic-ref", "--short", "-q", "HEAD"]);
+      return stdout.toString().trim() || undefined;
+    },
+
+    /** The default branch of `origin`, if git knows it. A clone does, but not a CI checkout. */
+    async originBranch(): Promise<string | undefined> {
+      const head = "refs/remotes/origin/HEAD";
+      const { stdout } = await run(["symbolic-ref", "-q", head]);
+      const ref = stdout.toString().trim();
+      return ref.replace("refs/remotes/origin/", "") || undefined;
     },
 
     async tagExists(name: string): Promise<boolean> {

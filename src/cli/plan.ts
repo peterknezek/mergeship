@@ -8,7 +8,13 @@ export const planCommand = defineCommand({
   flags: {
     "dry-run": {
       type: "boolean",
-      description: "Write no plan files (required for now)",
+      description: "Write no plan files, on any branch (required for now)",
+    },
+    branch: {
+      type: "string",
+      placeholder: "name",
+      description: "Release branch (default: the repository's default branch)",
+      setting: "branch",
     },
     "tag-prefix": {
       type: "string",
@@ -17,13 +23,14 @@ export const planCommand = defineCommand({
       setting: "tag_prefix",
     },
   },
-  async run({ cwd, settings, log }, flags) {
-    if (!flags["dry-run"]) {
+  async run({ cwd, settings, platform, log }, flags) {
+    const dryRun = flags["dry-run"] ?? false;
+    const result = await plan({ cwd, settings, platform, dryRun, log });
+    if (!dryRun) {
       throw usageError(
         "Writing plan files is not supported yet, so plan needs --dry-run.",
       );
     }
-    const result = await plan({ cwd, tagPrefix: settings.tag_prefix, log });
     return { text: result.version, json: result };
   },
 });
