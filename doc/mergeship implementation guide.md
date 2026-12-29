@@ -906,39 +906,47 @@ The repository ships three composite actions: plan, publish and finalize. Each o
 
 1. Resolve the binary version: the action’s own release version, so `@v1.3.0` always runs binary `1.3.0`.
 2. Download the binary for the runner’s OS and architecture from the GitHub release.
-3. Verify its SHA-256 against the checksum file of the same release (section 16). Verify the build attestation when the `gh` CLI is available.
+3. Verify its SHA-256 against the checksum file of the same release, and its build attestation (section 16).
 4. Fail closed: a mismatch stops the job before the binary runs.
+
+Every action has one more input: `require-attestation` (default `false`). With `true`, a self-hosted runner without the `gh` CLI stops instead of warning.
+
+An input without a default in the tables below is passed on only if it is set, so the config file counts otherwise.
 
 ### `action/plan`
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `branch` | repository default branch | Release branch |
-| `tag-prefix` | `v` | Prefix of release tags |
-| `notes-command` | none | Command that writes the notes (section 8) |
-| `notes-timeout` | `5m` | Time limit for the notes command |
+| `branch` | config file, then the repository’s default branch | Release branch |
+| `tag-prefix` | config file, then `v` | Prefix of release tags |
+| `notes-command` | config file, then none | Command that writes the notes (section 8) |
+| `notes-timeout` | config file, then `5m` | Time limit for the notes command |
 | `registry-token` | none | Optional token to verify in preflight |
 | `dry-run` | `false` | Compute and print, skip the branch check, upload nothing |
-| `merge-method` | `squash` | For previews: `squash`, `merge` or `rebase` |
-| `pr-title` | none | For squash previews: the title to treat as the commit |
-| `github-token` | `${{ github.token }}` | Used read-only for pull request data |
+| `merge-method` | none; the CLI uses `squash` | For previews, only with `dry-run`: `squash`, `merge` or `rebase` |
+| `pr-title` | none | For previews, only with `dry-run`: the title that a squash merge makes the commit |
+| `github-token` | `${{ github.token }}` | Used to read pull request data and the GitHub releases that healing needs, and to write the comment of a preview |
+
+The default branch comes from the event that started the workflow (`repository.default_branch`). GitHub is asked only if the event does not name it, so an outage does not fail a run with nothing to release.
 
 Outputs: `released`, `version`, `tag`, `sha`, `bump`, `previous`, `heal`, `notes-file`, `plan-file` (section 7).
 
-Side effect: uploads the plan directory as the artifact `mergeship-plan`, retained for 7 days.
+Side effect: uploads `plan.json` and `notes.md` as the artifact `mergeship-plan`, retained for 7 days. With `dry-run` there is no artifact.
 
 ### `action/publish`
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `version` | from the plan artifact | Version to publish |
-| `registry` | `npm` | `npm` or `none` |
-| `package-manager` | detected from the lockfile | `bun`, `npm` or `pnpm` |
-| `access` | `public` | npm access level |
-| `provenance` | `true` | Publish with provenance |
+| `version` | from the plan artifact | Version to publish. If it is set, the plan is not read, so nothing checks that the planned commit is checked out |
+| `registry` | config file, then `npm` | `npm` or `none` |
+| `package-manager` | config file, then detected from the lockfile | `bun`, `npm` or `pnpm` |
+| `access` | config file, then `public` | npm access level |
+| `provenance` | `true` | `false` turns provenance off. `true` leaves it to the config file |
 | `token` | none | Registry token when not using trusted publishing |
 
-Outputs: `published` (`true`, or `skipped` when the version was already there).
+Outputs: `published` (`true`, or `skipped` when there was nothing to do).
+
+The plan is downloaded into the runner’s temporary folder, not into the workspace, where it could end up in the package.
 
 ### `action/finalize`
 
@@ -948,7 +956,9 @@ Outputs: `published` (`true`, or `skipped` when the version was already there).
 | `verify-publish` | `true` | Confirm the registry version before tagging |
 | `make-latest` | `auto` | Mark the release as latest when it is the highest version |
 
-Outputs: `tag`, `release-url`.
+Outputs: `tag`, `release-url`. Both are empty when there was only something to heal.
+
+It takes the plan from the artifact and runs in an empty folder with an empty config file, so nothing in the workspace can influence it.
 
 ### Complete release workflow
 
@@ -964,7 +974,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-permissions: {}   # nothing by default; each job asks for what it needs
+permissions: {} # nothing by default; each job asks for what it needs
 
 jobs:
   plan:
@@ -978,7 +988,7 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       heal: ${{ steps.plan.outputs.heal }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -993,7 +1003,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -1019,6 +1029,8 @@ jobs:
       - uses: owner/mergeship/action/finalize@v1
 ```
 
+This workflow and the preview below are in [`examples/`](../examples), where they do not run. A test runs both against the local server.
+
 In their own repositories, users should pin third-party actions by commit SHA. The README shows tags for readability and says so.
 
 ### Pull request preview
@@ -1033,15 +1045,20 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
+# Two previews at the same time could each create a comment.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
-  pull-requests: write   # only to post the comment
+  pull-requests: write # only to post the comment
 
 jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -1343,16 +1360,33 @@ Startup time was about the same for both builds on `darwin-arm64`. Building the 
 
 In `auto` mode nothing is committed at release time, so the repository at a tag does not contain its own version number or checksums. The installer resolves both at run time:
 
-1. Resolve the ref the action was called with (`v1`, `v1.3.0` or a commit SHA) to a commit SHA.
-2. Find the release whose `vX.Y.Z` tag points at that commit.
-3. Download the binary for the runner and `checksums.txt` from that release.
+1. Resolve the ref the action was called with to a commit SHA: a tag (`v1`, `v1.3.0`) or a full commit SHA. The list of all tags answers this and the next step. Anything else, such as a branch, is refused.
+2. Find the release whose `vX.Y.Z` tag points at that commit. If there is none, or if a moving tag or SHA fits more than one, stop. The latest release is never used instead.
+3. Download the binary for the runner and `checksums.txt` from that release, or take the binary from the tool cache.
 4. Verify the SHA-256.
-5. Verify the build attestation with the `gh` CLI, which proves the binary was built by the mergeship release workflow from that commit. If `gh` is not available (some self-hosted runners), log a warning and continue with the checksum only, unless `require-attestation: true` is set.
-6. Cache the verified binary in the runner tool cache for the rest of the job.
+5. Verify the build attestation with the `gh` CLI.
+6. Keep the verified binary in the runner tool cache. A cached binary goes through steps 1 to 5 again in every job. What is verified and run is a private copy, so a later change of the cache has no effect.
 
-The installer sends its GitHub API requests to `GITHUB_API_URL`, as the CLI does, and downloads assets from the addresses the API returns. This lets it be tested against the local fake server.
+It is [`action/install.sh`](../action/install.sh), which every action runs first. It needs `bash`, `curl`, `jq` and `gh`, which GitHub’s runners have on Linux, macOS and Windows.
 
-The checksum protects against a corrupted download. The attestation protects against a replaced release asset. Both must pass on GitHub-hosted runners.
+The installer sends its GitHub API requests to `GITHUB_API_URL`, as the CLI does, and downloads assets from the addresses the API returns. This lets it be tested against the local fake server. The API gets the token; the downloads do not.
+
+**What the attestation proves.** The installer calls `gh attestation verify` with these conditions:
+
+| Flag | Value | Refuses |
+| --- | --- | --- |
+| `--repo` | the repository in `uses:` | Files built elsewhere |
+| `--cert-identity` | `https://github.com/<repository>/.github/workflows/release.yml@refs/heads/main` | Files attested by another workflow, or by a changed copy of it on another branch |
+| `--source-ref` | `refs/heads/main` | Files built from another branch |
+| `--source-digest` | the commit of the release tag | The real binary of another release |
+| `--deny-self-hosted-runners` | | Files built on a machine that is not GitHub’s |
+| `--predicate-type` | `https://slsa.dev/provenance/v1` | Other kinds of attestation |
+
+If it succeeds, GitHub’s signature shows that a run of that workflow, for that commit, attested exactly this file. It does not show that the source is harmless, that the workflow attested the right file, or that the tag still points where it did when the release was made. All values except the commit are constants or come from `uses:`, and the repository must be written there with the same capital letters as on GitHub.
+
+So the release workflow of mergeship **must** be `.github/workflows/release.yml`, run on `main` for the commit it releases, attest every binary itself (not in a reusable workflow), and use GitHub’s runners. Otherwise no released binary is accepted.
+
+The checksum protects against a corrupted download. The attestation protects against a replaced release asset. Both must pass on GitHub-hosted runners: without `gh`, for example in a container, the job stops there. On a self-hosted runner without `gh`, the installer warns and continues with the checksum only, unless `require-attestation: true` is set.
 
 ### Action version tags
 
@@ -1578,8 +1612,8 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 - [x] **semantic-release and type letter case.** Confirmed for `Feat:` and `Fix:`, which give no release. Fully uppercase `FEAT:` and `FIX:` do count, as minor and patch.
 - [x] **GitHub release body limit.** Answered on 2026-12-29: 125,000 characters. GitHub’s [REST documentation](https://docs.github.com/en/rest/releases/releases) and OpenAPI description name no limit, but the API refuses a longer body with `body is too long (maximum is 125000 characters)`, as users [report](https://github.com/intuit/auto/issues/2418). It counts characters, not bytes: the public release `v1.4.0.0` of `project-chip/connectedhomeip` has 124,998 characters in 125,052 bytes. A text never has more characters than bytes, so 100,000 bytes for `notes.max_bytes` is safe.
 - [ ] **Bun 1.5 compile.** Mostly answered on 2026-12-29 (section 16): the trim flag is `--trim`, it and the ahead-of-time compiler are experimental, and only the fallback build can be cross-compiled. A standard GitHub-hosted runner exists for each target, free for public repositories: `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel` and `windows-latest` ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). GitHub [ends Intel macOS support in fall 2027](https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/); after that only the fallback can be built for `darwin-x64`, and nothing hosted can test it. Still open: build, run and measure the ahead-of-time binary on `darwin-x64` and `windows-x64`. Before milestone 5.
-- [ ] **Resolving the action ref to a release.** Partly answered: `github.action_ref` and `github.action_repository` hold the values for `owner/repo/path@ref`, and are empty for an action used by local path. Still to confirm: that two unauthenticated or token-authenticated API calls are enough to find the matching release. Before milestone 5.
-- [ ] **Attestation verification on runners.** Confirm that `gh attestation verify` is available on GitHub-hosted runners for all three operating systems. Before milestone 5.
+- [x] **Resolving the action ref to a release.** Answered on 2026-12-29. `github.action_ref` and `github.action_repository` hold the values for `owner/repo/path@ref`, and are empty for an action used by local path. They must be read in the `env:` of a step. Two requests find the release: the list of tags, which names the commit of each (one request per 100 tags), and the release of the tag that was found.
+- [x] **Attestation verification on runners.** Answered on 2026-12-29 from GitHub’s [lists of installed software](https://github.com/actions/runner-images): the images for Ubuntu, macOS and Windows have the GitHub CLI, 2.98 or newer in those looked at. The flags in section 16 were tried with `gh` 2.103.3 on a release of `cli/cli`: it accepts the right values and refuses a wrong commit, workflow, branch or repository, and a changed file. Not tried: whether the token of a job in another repository may read the attestations. The sandbox must show it.
 - [x] **Tag creation with `GITHUB_TOKEN` under tag protection rules.** Answered on 2026-12-29 from GitHub’s documentation, not tried on a real repository. Without protection, `contents: write` is enough. With a tag ruleset that has “Restrict creations”, only actors on its bypass list can create a matching tag ([rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)), so `GITHUB_TOKEN` cannot, unless its app is on that list. The list accepts roles, teams and GitHub Apps ([bypass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)). `GITHUB_TOKEN` is an installation token of GitHub’s own Actions app ([token](https://docs.github.com/en/actions/concepts/security/github_token)), but the documentation does not say whether that app can be added; the sandbox must show it. The documented way is an own GitHub App with `contents: write` on the bypass list, whose token is passed to finalize. It also keeps other workflows from creating release tags. A ruleset that only restricts updates and deletions does not affect finalize, because it never moves a tag.
 
 ### To decide
