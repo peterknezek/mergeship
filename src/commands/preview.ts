@@ -26,7 +26,11 @@ import {
   withRepository,
 } from "./plan.ts";
 import type { Platform } from "./platform.ts";
-import { checkTagIsFree, checkVersionIsNew } from "./preflight.ts";
+import {
+  checkTagIsFree,
+  checkVersionIsNew,
+  defaultBranchOfEvent,
+} from "./preflight.ts";
 import { commentPreview } from "./preview-comment.ts";
 import { openPackage } from "./published.ts";
 
@@ -177,12 +181,15 @@ async function decide(
 
 /** Undefined if it is not known. That is no reason to fail a pull request. */
 async function releaseBranch(
-  { apiUrl, token, repository, baseRef }: Platform["github"],
+  github: Platform["github"],
   configured: string | undefined,
   log: Log,
 ): Promise<string | undefined> {
+  const { apiUrl, token, repository, baseRef } = github;
   if (configured !== undefined || baseRef === undefined || !repository)
     return configured;
+  const named = defaultBranchOfEvent(github);
+  if (named !== undefined) return named;
   try {
     return await openGitHub({ url: apiUrl, token, repository }).defaultBranch();
   } catch (error) {

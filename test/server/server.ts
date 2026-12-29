@@ -23,6 +23,8 @@ export interface GitHubRelease {
   html_url: string;
   /** As it was last written. Without it, the release may be the latest one. */
   make_latest?: string;
+  /** File name to content. Anyone can download them, as from a public repository. */
+  assets?: Record<string, string>;
 }
 
 export interface Commit {
@@ -175,6 +177,7 @@ export function startServer({
         return answerWith(failure);
       const answer =
         gitHub(state, recorded, origin, searchParams) ??
+        download(state, recorded) ??
         trustedPublishing(state, recorded, searchParams) ??
         npm(state, recorded) ??
         json(501, { message: `The local server has no ${method} ${path}` });
@@ -273,6 +276,13 @@ function gitHub(
   const [, tag] = /^git\/ref\/tags\/(.+)$/.exec(rest) ?? [];
   const [, released] = /^releases\/tags\/(.+)$/.exec(rest) ?? [];
   const [, id] = /^releases\/(\d+)$/.exec(rest) ?? [];
+  const asPage = ({ assets = {}, ...release }: GitHubRelease) => ({
+    ...release,
+    assets: Object.keys(assets).map((file) => ({
+      name: file,
+      browser_download_url: `${origin}/${name}/releases/download/${release.tag_name}/${file}`,
+    })),
+  });
   const asRef = (tag: string) => ({
     ref: `refs/tags/${tag}`,
     object: {
@@ -324,7 +334,14 @@ function gitHub(
     const found = releases.find(
       ({ tag_name, draft }) => tag_name === released && !draft,
     );
-    return found ? json(200, found) : missing();
+    return found ? json(200, asPage(found)) : missing();
+  }
+  if (method === "GET" && rest === "tags") {
+    const all = Object.entries(tags).map(([name, sha]) => ({
+      name,
+      commit: { sha: repository.annotated?.[sha] ?? sha },
+    }));
+    return json(200, pageOf(all, query));
   }
   if (method === "POST" && rest === "releases") {
     const fields = body as Partial<GitHubRelease> & { tag_name: string };
@@ -352,6 +369,26 @@ function gitHub(
   return undefined;
 }
 
+function pageOf<T>(list: T[], query: URLSearchParams): T[] {
+  const size = Number(query.get("per_page") ?? 30);
+  const start = (Number(query.get("page") ?? 1) - 1) * size;
+  return list.slice(start, start + size);
+}
+
+/** Answers the download of an asset of a GitHub release, or nothing if it is not one. */
+function download(
+  state: State,
+  { method, path }: Recorded,
+): Response | undefined {
+  const [, name, tag, file] =
+    /^\/([^/]+\/[^/]+)\/releases\/download\/([^/]+)\/([^/]+)$/.exec(path) ?? [];
+  if (method !== "GET" || name === undefined) return undefined;
+  const content = state.github?.[name]?.releases?.find(
+    ({ tag_name }) => tag_name === tag,
+  )?.assets?.[file ?? ""];
+  return content === undefined ? missing() : new Response(content);
+}
+
 /** Answers a request about the comments of a pull request, or nothing if it is not one. */
 function comments(
   repository: Repository,
@@ -370,10 +407,7 @@ function comments(
   const tooLong = json(422, { message: "Body is too long" });
   const [, number] = /^issues\/(\d+)\/comments$/.exec(rest) ?? [];
   if (number !== undefined && method === "GET") {
-    const size = Number(query.get("per_page") ?? 30);
-    const start = (Number(query.get("page") ?? 1) - 1) * size;
-    const found = repository.comments[number] ?? [];
-    return json(200, found.slice(start, start + size));
+    return json(200, pageOf(repository.comments[number] ?? [], query));
   }
   if (number !== undefined && method === "POST") {
     if (body.length > 65_536) return tooLong;
@@ -402,13 +436,11 @@ function commits(
     const sha = heads[ref] ?? ref;
     return all.slice(0, all.findIndex((commit) => commit.sha === sha) + 1);
   };
-  const page = (list: Commit[]) => {
-    const size = Number(query.get("per_page") ?? 30);
-    const start = (Number(query.get("page") ?? 1) - 1) * size;
-    return list
-      .slice(start, start + size)
-      .map(({ sha, login }) => ({ sha, author: login ? { login } : null }));
-  };
+  const page = (list: Commit[]) =>
+    pageOf(list, query).map(({ sha, login }) => ({
+      sha,
+      author: login ? { login } : null,
+    }));
 
   if (rest === "commits") {
     const list = upTo(query.get("sha") ?? "").reverse();

@@ -27,6 +27,8 @@ export interface Platform {
     sha: string | undefined;
     /** The branch that a pull request is merged into. Set only in jobs for a pull request. */
     baseRef: string | undefined;
+    /** The file that describes the event that started the job. Set only in GitHub Actions. */
+    eventFile: string | undefined;
     /** Path of the running workflow file. Set only in GitHub Actions. */
     workflow: string | undefined;
     /** The files that take the outputs and the summary of a step in GitHub Actions. */
@@ -82,6 +84,7 @@ export function readPlatform(
       ref: read("GITHUB_REF"),
       sha: read("GITHUB_SHA"),
       baseRef: read("GITHUB_BASE_REF"),
+      eventFile: read("GITHUB_EVENT_PATH"),
       // Such as owner/repo/.github/workflows/release.yml@refs/heads/main.
       workflow: /^[^/]+\/[^/]+\/([^@]+)@/.exec(
         read("GITHUB_WORKFLOW_REF") ?? "",

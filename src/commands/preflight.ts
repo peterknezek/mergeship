@@ -94,14 +94,31 @@ export async function checkBranch(
   return release;
 }
 
+/** The default branch as the event names it that started the job, so nobody has to ask GitHub. */
+export function defaultBranchOfEvent({
+  eventFile,
+  repository,
+}: Platform["github"]): string | undefined {
+  if (eventFile === undefined) return undefined;
+  const file = readDataFile(eventFile, JSON.parse);
+  const event = Object(file.state === "ready" ? file.content : {});
+  const { full_name: name, default_branch: branch } = Object(event.repository);
+  if (String(name).toLowerCase() !== repository?.toLowerCase())
+    return undefined;
+  return typeof branch === "string" && branch !== "" ? branch : undefined;
+}
+
 async function defaultBranch(
   git: Git,
-  { apiUrl, token, repository }: Platform["github"],
+  github: Platform["github"],
 ): Promise<string> {
+  const named = defaultBranchOfEvent(github);
+  if (named !== undefined) return named;
+  const { apiUrl, token, repository } = github;
   if (repository !== undefined) {
     try {
-      const github = openGitHub({ url: apiUrl, token, repository });
-      return await github.defaultBranch();
+      const api = openGitHub({ url: apiUrl, token, repository });
+      return await api.defaultBranch();
     } catch (error) {
       throw error instanceof RequestFailed ? remoteFailure(error) : error;
     }

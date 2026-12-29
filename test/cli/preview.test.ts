@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { startServer } from "../server/server.ts";
 import { mergeship, tempFolder } from "./helpers.ts";
 import { preview, pullRequest, REPOSITORY } from "./previewing.ts";
@@ -56,6 +58,22 @@ for (const [method, own, base, version] of [
     expect(head.summary()).toBe(merged.summary());
   });
 }
+
+test("the event names the release branch, so GitHub is not asked for it", async () => {
+  const file = join(tempFolder(), "event.json");
+  const repository = { full_name: REPOSITORY, default_branch: "next" };
+  writeFileSync(file, JSON.stringify({ repository }));
+  const { stderr } = await preview(
+    server,
+    pullRequest({ own: ["feat: a"] }),
+    ["--pr-title=feat: a"],
+    { ...NO_TOKEN, GITHUB_EVENT_PATH: file },
+  );
+  expect(stderr).toContain("targets main, not the release branch next");
+  expect(server.requests.map(({ path }) => path)).not.toContain(
+    `/repos/${REPOSITORY}`,
+  );
+});
 
 test("a release made on the base branch after the merge commit counts", async () => {
   const project = pullRequest({ own: ["fix: x"] });
