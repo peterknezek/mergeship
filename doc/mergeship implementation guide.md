@@ -921,7 +921,7 @@ An input without a default in the tables below is passed on only if it is set, s
 | `tag-prefix` | config file, then `v` | Prefix of release tags |
 | `notes-command` | config file, then none | Command that writes the notes (section 8) |
 | `notes-timeout` | config file, then `5m` | Time limit for the notes command |
-| `registry-token` | none | Optional token to verify in preflight |
+| `registry-token` | none | Optional token to verify in preflight. Needed to read a restricted package |
 | `dry-run` | `false` | Compute and print, skip the branch check, upload nothing |
 | `merge-method` | none; the CLI uses `squash` | For previews, only with `dry-run`: `squash`, `merge` or `rebase` |
 | `pr-title` | none | For previews, only with `dry-run`: the title that a squash merge makes the commit |
@@ -1103,28 +1103,32 @@ The CLI is the product; the actions are wrappers. Everything the actions do can 
 
 | Command | Writes to | Purpose |
 | --- | --- | --- |
-| `mergeship plan` | plan directory only | Compute the release and the notes |
-| `mergeship stamp <version>` | `package.json` in the working copy | Set the version and `gitHead` |
+| `mergeship plan` | plan directory only; a preview also writes its pull request comment | Compute the release and the notes |
+| `mergeship stamp <version>` | `package.json`, and `jsr.json` if present, in the working copy | Set the version and `gitHead` |
 | `mergeship publish` | registry | Stamp and publish the built package |
-| `mergeship draft` | GitHub (draft release) | Optional in-flight marker |
 | `mergeship finalize` | GitHub (tag and release) | Create the tag and the release |
-| `mergeship --version` | nothing | Print the version and the schema version |
+| `mergeship --version` | nothing | Print the version |
 | `mergeship help [command]` | nothing | Usage |
+
+`mergeship draft`, the optional in-flight marker of section 10, is planned for after `1.0.0` and does not exist yet.
 
 ### Flags
 
-Global:
+#### Global
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--cwd <path>` | current directory | Repository root |
-| `--config <path>` | `mergeship.toml` if present | Config file |
-| `--plan-dir <path>` | `.mergeship` | Where plan files are written and read |
+| `--cwd <path>` | current directory | Folder of the repository. From a subfolder, its root is found |
+| `--config <path>` | `mergeship.toml` in the repository root if present | Config file, relative to the current directory |
+| `--plan-dir <path>` | `.mergeship` in the repository root | Where plan files are written and read, relative to the current directory |
 | `--json` | off | Print one JSON object to standard output and logs to standard error |
-| `--quiet` / `--verbose` | off | Log level |
+| `--quiet`, `--verbose` | off | Log level. They cannot be used together |
 | `--no-color` | auto | Also honours `NO_COLOR` |
+| `-h`, `--help` | | Usage of the command |
 
-`plan`:
+Global flags can stand before or after the command, and the flags of a command only after it.
+
+#### `plan`
 
 | Flag | Description |
 | --- | --- |
@@ -1132,12 +1136,26 @@ Global:
 | `--tag-prefix <prefix>` | Tag prefix |
 | `--notes-command <cmd>` | Notes command |
 | `--notes-timeout <duration>` | For example `90s`, `5m` |
-| `--dry-run` | Skip the branch check; do not run the notes command |
-| `--merge-method <m>` and `--pr-title <title>` | Preview a pull request |
+| `--dry-run` | Write no plan files; skip the branch check; do not run the notes command |
+| `--merge-method <method>` | With `--dry-run`: preview a pull request merged by `squash` (default), `merge` or `rebase` |
+| `--pr-title <title>` | With `--dry-run`: the title of that pull request. Required for `squash` |
 
-`publish`: `--version`, `--registry`, `--package-manager`, `--access`, `--no-provenance`.
+#### `publish`
 
-`finalize`: `--no-verify-publish`, `--make-latest <auto|true|false>`.
+| Flag | Description |
+| --- | --- |
+| `--version <version>` | Version to publish. Default: from the plan |
+| `--registry <kind>` | `npm`, or `none` to publish nothing |
+| `--package-manager <name>` | `bun`, `npm` or `pnpm`. Default: detected |
+| `--access <level>` | `public` or `restricted` |
+| `--no-provenance` | Publish without provenance |
+
+#### `finalize`
+
+| Flag | Description |
+| --- | --- |
+| `--no-verify-publish` | Do not check the registry before tagging |
+| `--make-latest <when>` | `auto` (default), `true` or `false` |
 
 ### Exit codes
 
@@ -1145,10 +1163,10 @@ Global:
 | --- | --- | --- |
 | 0 | Success, including “no release” and “already done” | No releasable commits; tag already exists on the planned SHA |
 | 1 | Unexpected internal error | A bug; prints a stack trace with `--verbose` |
-| 2 | Usage or configuration error | Unknown flag; invalid config key; shallow clone |
-| 3 | Preflight failed | Token rejected; version taken by unrelated history |
+| 2 | Usage or configuration error | Unknown flag; invalid config key; shallow clone; the project names another registry |
+| 3 | Preflight or identity check failed | Token rejected; version taken by unrelated history; not on the release branch; workflow not trusted by the registry |
 | 4 | Remote operation failed | Registry or GitHub API error after retries |
-| 5 | Refused to protect an invariant | Tag exists on another SHA; publish not confirmed; plan out of date at publish; planned SHA no longer on the release branch |
+| 5 | Refused to protect an invariant | Finalize finds the tag on another SHA; publish not confirmed; plan out of date at publish; planned SHA no longer on the release branch |
 
 “No release” is exit 0 on purpose. A pipeline that fails whenever someone merges a docs change trains people to ignore red builds.
 
@@ -1156,20 +1174,28 @@ Global:
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | plan (read), draft, finalize | GitHub API |
-| `GITHUB_REPOSITORY`, `GITHUB_REF`, `GITHUB_SHA` | all | Detected in Actions; flags override them |
+| `GITHUB_TOKEN` | plan, finalize | GitHub API. Plan reads with it, and writes only the comment of a preview |
+| `GITHUB_REPOSITORY` | all | `owner/repo`. Outside Actions, plan takes it from the remote `origin` |
+| `GITHUB_REF`, `GITHUB_WORKFLOW_REF` | plan | The branch and the workflow file of the job, for preflight |
+| `GITHUB_SHA`, `GITHUB_BASE_REF` | plan | The commit and the base branch of a pull request, for its preview |
+| `GITHUB_EVENT_PATH` | plan | File that names the default branch |
+| `GITHUB_SERVER_URL` | plan, finalize | Address of GitHub for links and provenance |
 | `GITHUB_API_URL` | all, and the installer | Address of the GitHub API. Set by Actions; overridden in tests |
 | `NPM_CONFIG_REGISTRY` | plan, publish, finalize | Address of the registry. Defaults to the public npm registry; overridden in tests |
-| `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` | all | Outputs and the job summary |
-| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan preflight, publish | Registry token when not using trusted publishing |
-| `MERGESHIP_*` | the notes command | Set by mergeship for the command (section 8) |
+| `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan, publish, finalize | Registry token when not using trusted publishing, and to read a restricted package. `NPM_TOKEN` wins |
+| `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` | publish | Trusted publishing and provenance. Set by Actions with `id-token: write` |
+| `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` | plan, publish, finalize | Outputs and the job summary |
 | `NO_COLOR`, `CI` | all | Output formatting |
 
-The CLI reads the environment once at startup and passes values down as options. Flags win over environment variables, which win over the config file, which wins over defaults.
+`GH_TOKEN` is not used, but its value is masked in the output.
+
+mergeship sets `MERGESHIP_INPUT`, `MERGESHIP_OUTPUT`, `MERGESHIP_VERSION`, `MERGESHIP_TAG` and `MERGESHIP_PREVIOUS` for the notes command (section 8). It does not pass on `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE` and `GITHUB_STEP_SUMMARY`.
+
+The CLI reads the environment once at startup and passes values down as options. Flags win over the config file, which wins over defaults. No key of the config file has an environment variable.
 
 ### Output
 
-- Human-readable logs go to standard error. Standard output is reserved for the result: the version for `plan` in plain mode, or the JSON object with `--json`.
+- Human-readable logs go to standard error. Standard output is reserved for the result: in plain mode the version for `plan` and `publish` and the address of the GitHub release for `finalize`, or the JSON object with `--json`. A failed command prints nothing there.
 - This makes `VERSION=$(mergeship plan)` work in a shell script.
 - In GitHub Actions, the CLI writes outputs to `GITHUB_OUTPUT` and a summary to `GITHUB_STEP_SUMMARY` by itself. The actions add nothing on top.
 - Secrets are never printed. Tokens are masked in logs even in `--verbose`.
@@ -1179,9 +1205,9 @@ Example session on a laptop:
 ```sh
 $ bunx mergeship plan --dry-run
 last release  v1.2.4 (3 commits ago)
-commits       feat: add glob support (#42)
-              fix: handle empty mock folder (#44)
-              docs: update readme
+commits       a830173 feat: add glob support (#42)
+              2ec1ba0 fix: handle empty mock folder (#44)
+              aa13e33 docs: update readme
 bump          minor
 next version  1.3.0
 1.3.0
@@ -1195,7 +1221,7 @@ next version  1.3.0
 
 ## 14. Configuration file
 
-The tool works with no config file. `mergeship.toml` in the repository root exists for the few projects that need to change a default, and it holds the same options as the flags.
+The tool works with no config file. `mergeship.toml` in the repository root exists for the few projects that need to change a default, and it holds the options that apply to every run.
 
 ### Full example with defaults
 
@@ -1229,12 +1255,12 @@ revert = "Reverts"
 | --- | --- | --- | --- |
 | `branch` | string | default branch | One branch in version 1 |
 | `tag_prefix` | string | `v` | May be empty |
-| `publish.registry` | `npm` or `none` | `npm` | `none` disables publish checks in finalize |
+| `publish.registry` | `npm` or `none` | `npm` | With `none`, plan and finalize do not ask the registry, and publish does nothing |
 | `publish.access` | `public` or `restricted` | `public` |  |
 | `publish.provenance` | boolean | `true` |  |
 | `publish.package_manager` | `bun`, `npm`, `pnpm` | detected |  |
 | `notes.command` | string | none |  |
-| `notes.timeout` | duration | `5m` | Maximum `30m` |
+| `notes.timeout` | duration | `5m` | In `s` or `m`, such as `90s`. Maximum `30m` |
 | `notes.max_bytes` | integer | `100000` | Can be lowered, not raised |
 | `notes.groups.*` | string | see above | Heading text only |
 
