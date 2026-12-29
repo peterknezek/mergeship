@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { parse } from "../../src/core/commit.ts";
 import {
   finalizeSummary,
+  healSummary,
   outputLines,
+  publishSummary,
   summary,
 } from "../../src/core/outputs.ts";
 
@@ -63,8 +65,24 @@ test("the summary lists at most 100 ignored commits", () => {
   expect(text).toContain("- aaaaaaa Commit 99\n- and 50 more");
 });
 
+test("the summary of publish names the package and its commit", () => {
+  const release = { version: "1.3.0", sha: "0123456789".repeat(4) };
+  expect(publishSummary("cat", { ...release, already: false })).toBe(
+    "# Published: cat 1.3.0\n\nBuilt from commit 0123456.\n\n",
+  );
+  expect(publishSummary("cat", { ...release, already: true })).toBe(
+    "# Already published: cat 1.3.0\n\nBuilt from commit 0123456.\n\n",
+  );
+});
+
 test("the summary of finalize links to the GitHub release", () => {
   expect(finalizeSummary("v1.3.0", "https://x/v1.3.0")).toBe(
     "# Released v1.3.0\n\n[GitHub release](<https://x/v1.3.0>)\n\n",
+  );
+});
+
+test("the summary of a healed release links to its GitHub release", () => {
+  expect(healSummary("v1.2.5", "https://x/v1.2.5")).toBe(
+    "# Healed v1.2.5\n\n[GitHub release](<https://x/v1.2.5>)\n\n",
   );
 });

@@ -117,6 +117,11 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
       return ["ahead", "identical"].includes(Object(found).status);
     },
 
+    /** Whether there is any GitHub release. Counts drafts, but only if the token may see them. */
+    async hasReleases(): Promise<boolean> {
+      return (await list("releases?per_page=1")).length > 0;
+    },
+
     /** The tag of the GitHub release that is marked as the latest one. */
     async latestTag(): Promise<string | undefined> {
       const { tag_name: tag } = Object(await find("releases/latest"));

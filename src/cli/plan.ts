@@ -8,7 +8,8 @@ export const planCommand = defineCommand({
   flags: {
     "dry-run": {
       type: "boolean",
-      description: "Only look: write no plan files, on any branch",
+      description:
+        "Only look: write no plan files, run no notes command, on any branch",
     },
     branch: {
       type: "string",
@@ -21,6 +22,18 @@ export const planCommand = defineCommand({
       placeholder: "prefix",
       description: "Prefix of release tags (default: v)",
       setting: "tag_prefix",
+    },
+    "notes-command": {
+      type: "string",
+      placeholder: "cmd",
+      description: "Command that writes the notes (default: none)",
+      setting: "notes.command",
+    },
+    "notes-timeout": {
+      type: "string",
+      placeholder: "duration",
+      description: "Longest run of that command, up to 30m (default: 5m)",
+      setting: "notes.timeout",
     },
   },
   async run(context, flags) {

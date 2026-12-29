@@ -140,6 +140,19 @@ export async function mergeshipAt(
   return { exitCode, stdout, stderr };
 }
 
+/** Starts mergeship and does not wait for it. */
+export function startMergeship(
+  env: Record<string, string>,
+  cwd: string,
+  ...args: string[]
+) {
+  return Bun.spawn([...COMMAND, ...args], {
+    cwd,
+    env: { ...cleanEnv(), ...env },
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+}
+
 /** Runs mergeship in a pseudo-terminal and returns everything it shows. */
 export async function mergeshipInTerminal(
   env: Record<string, string>,
@@ -182,6 +195,17 @@ export function repo() {
         ["commit", "--quiet", "--allow-empty", "--cleanup=verbatim", "-F", "-"],
         message,
       );
+      return builder;
+    },
+    /** Adds many commits to main in one go, which is much faster than one by one. */
+    commits(messages: string[]) {
+      const existing = git(path, ["for-each-ref", "refs/heads/main"]) !== "";
+      const parent = existing ? "from refs/heads/main^0\n" : "";
+      const stream = messages.map(
+        (message, i) =>
+          `commit refs/heads/main\ncommitter Octo Cat <octocat@example.com> ${1700000000 + i} +0000\ndata ${Buffer.byteLength(message)}\n${message}\n${i === 0 ? parent : ""}`,
+      );
+      git(path, ["fast-import", "--quiet"], stream.join(""));
       return builder;
     },
     tag(name: string) {

@@ -136,6 +136,8 @@ for (const manager of MANAGERS) {
         { ...workspace },
         {
           "packages/dog/package.json": { name: "dog", version: "3.2.1" },
+          // As after an install, which pnpm 10 needs.
+          "node_modules/dog/package.json": { name: "dog", version: "3.2.1" },
           "pnpm-workspace.yaml": "packages: [packages/*]\n",
         },
       );

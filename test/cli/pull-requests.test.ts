@@ -116,7 +116,7 @@ test("the authors of a first release are found too", async () => {
 });
 
 test("the authors of more than 100 commits are found", async () => {
-  for (let i = 0; i < 120; i++) project.commit(`docs: ${i}`);
+  project.commits(Array.from({ length: 120 }, (_, i) => `docs: ${i}`));
   const commits = project
     .git("rev-list", "--reverse", "HEAD")
     .split("\n")
@@ -136,10 +136,13 @@ test("without a token GitHub is not asked, and that is no problem", async () => 
   expect(paths()).toEqual([]);
 });
 
-test("without a release GitHub is not asked", async () => {
+test("without a release GitHub is asked only about healing", async () => {
   project.tag("v1.1.0").commit("docs: d");
   expect((await plan()).exitCode).toBe(0);
-  expect(paths()).toEqual([]);
+  expect(paths()).toEqual([
+    `/repos/${REPOSITORY}/releases/tags/v1.1.0`,
+    `/repos/${REPOSITORY}/releases`,
+  ]);
 });
 
 for (const [name, request, answer] of [
@@ -159,7 +162,10 @@ for (const [name, request, answer] of [
     const { exitCode, stdout, stderr, read } = await plan();
     expect(exitCode).toBe(0);
     expect(stdout).toBe("1.1.0\n");
-    expect(stderr.match(/warning: /g)).toHaveLength(1);
+    // Looking for releases to heal is the only other thing that can fail.
+    const healing = request === "GET /repos/*" ? 1 : 0;
+    expect(stderr.match(/warning: Looking for/g) ?? []).toHaveLength(healing);
+    expect(stderr.match(/warning: /g)).toHaveLength(1 + healing);
     expect(stderr).toContain("warning: Some pull request data is missing");
     expect(stderr).toContain(`${server.url}/repos/octo/cat/`);
     expect(stderr).not.toContain(TOKEN);
