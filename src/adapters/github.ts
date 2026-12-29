@@ -33,6 +33,8 @@ export interface ReleaseContent {
 
 export const COMMITS_PER_PAGE = 100;
 
+export const COMMENTS_PER_PAGE = 100;
+
 const accept = "application/vnd.github+json";
 
 export function openGitHub({ url, token, repository }: GitHubOptions) {
@@ -179,6 +181,52 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
       if (answer.status !== 200)
         throw refused("PATCH", `${base}/${path}`, answer);
       return { ...release, body: notes };
+    },
+
+    /** The login that the token belongs to. Only GraphQL tells it for the token of a job. */
+    async viewer(): Promise<string> {
+      // On GitHub Enterprise Server, the addresses end in /api/v3 and /api/graphql.
+      const address = `${url.replace(/\/v3$/, "")}/graphql`;
+      const body = { query: "{ viewer { login } }" };
+      const answer = (await writeJson(
+        { method: "POST", url: address, token, accept, body },
+        // This changes nothing, so it can be sent again and nobody has to look.
+        async () => undefined,
+      )) as Answer;
+      if (answer.status !== 200) throw refused("POST", address, answer);
+      const { login } = Object(Object(Object(answer.json).data).viewer);
+      if (typeof login !== "string")
+        throw new RequestFailed(address, "the answer has no login");
+      return login;
+    },
+
+    /**
+     * One page of the comments on a pull request, oldest first. It has fewer than
+     * COMMENTS_PER_PAGE entries only if it is the last one.
+     */
+    comments(number: number, page: number): Promise<unknown[]> {
+      const paging = `per_page=${COMMENTS_PER_PAGE}&page=${page}`;
+      return list(`issues/${number}/comments?${paging}`);
+    },
+
+    /** `look` finds the comment if it is there already. */
+    async addComment(
+      number: number,
+      body: string,
+      look: () => Promise<object | undefined>,
+    ): Promise<void> {
+      const path = `issues/${number}/comments`;
+      const answer = await send("POST", path, { body }, look);
+      if (!("found" in answer) && answer.status !== 201)
+        throw refused("POST", `${base}/${path}`, answer);
+    },
+
+    async changeComment(id: number, body: string): Promise<void> {
+      const path = `issues/comments/${id}`;
+      // Writing the same text again changes nothing, so nobody has to look.
+      const answer = await send("PATCH", path, { body }, async () => undefined);
+      if (!("found" in answer) && answer.status !== 200)
+        throw refused("PATCH", `${base}/${path}`, answer);
     },
 
     async defaultBranch(): Promise<string> {

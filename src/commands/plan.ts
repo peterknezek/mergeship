@@ -169,7 +169,7 @@ function compareLink(
 }
 
 /** On a laptop and on other CI systems, the remote tells which repository this is. */
-async function withRepository(
+export async function withRepository(
   github: Platform["github"],
   git: Git,
 ): Promise<Platform["github"]> {
@@ -178,7 +178,7 @@ async function withRepository(
   return { ...github, repository: repositoryOf(remote, github.serverUrl) };
 }
 
-async function plannedSha(git: Git, cwd: string): Promise<string> {
+export async function plannedSha(git: Git, cwd: string): Promise<string> {
   const checkout = await git.checkout();
   switch (checkout.state) {
     case "ready":
