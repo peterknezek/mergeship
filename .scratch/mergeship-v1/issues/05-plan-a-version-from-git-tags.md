@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** needs-user: push the branch, so that CI runs for the first time
 
 - [x] The last release is the highest stable release tag in the planned SHA's history; tags on other branches, pre-releases and other names are ignored
 - [x] `feat`, `fix`, `perf` and `!` give the bumps in the guide; every other header gives none

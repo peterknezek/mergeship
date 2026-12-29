@@ -4,7 +4,7 @@
 
 **Blocked by:** 14; going live needs 15
 
-**Status:** ready-for-agent
+**Status:** needs-user: license, accounts and the first live release
 
 - [ ] The release workflow plans, builds and tests every binary, publishes, finalizes and uploads assets with attestations
 - [x] It bootstraps from source, and can only be started by hand until the maintainer enables it

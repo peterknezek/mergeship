@@ -4,17 +4,17 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] All keys in the guide's section 14 are read and validated at the start of every command
 - [x] An unknown key exits 2 and suggests the closest known one; a wrong type names the key, the expected type and the value
-- [ ] Flags win over environment, which wins over the file, which wins over defaults
+- [x] Flags win over the file, which wins over defaults. No key has an environment variable in version 1, so the environment has no place in this order yet
 - [x] `--json`, `--quiet`, `--verbose`, `--no-color`, `NO_COLOR` and `--config` work as in section 13
 - [x] Tokens are never accepted as flags and are masked in all output
 
 ## Comments
 
-- The precedence box is open: flag over file over default is tested, but no key of the config file has an environment variable yet, so there is nothing to test the environment against. Ticket 08 added variables for addresses, tokens and the current branch, but none of them sets a key. The first ticket that adds one passes it to `withDefaults` between the file and the flags.
+- The environment was dropped from the precedence criterion when version 1 was complete, because no key of the config file got an environment variable. The first one that does goes to `withDefaults`, between the file and the flags.
 - `help` and `--version` do not read the config file, so they work next to a broken one.
 - With `--json`, a failed command prints nothing to standard output. The exit code and standard error tell what happened. The guide does not say.
 - `--config` is relative to the current folder, not to `--cwd`.

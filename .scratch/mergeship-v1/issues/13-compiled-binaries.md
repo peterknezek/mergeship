@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** needs-user: push the branch, so that CI runs for the first time
 
 - [x] One script builds the default and the fallback binary for a target, with names and checksums as in section 16
 - [x] The CLI suite runs unchanged against a given binary
