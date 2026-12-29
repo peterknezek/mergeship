@@ -13,7 +13,7 @@ This guide is the source for the specifications. Every rule in it is meant to be
 - **Merge is the release.** A merge to the release branch produces a release with no manual step.
 - **Tag last.** Nothing permanent is written to the repository until the publish has succeeded. A failed publish (for example an expired npm token) leaves the repository exactly as it was.
 - **Release is independent from build.** mergeship never installs dependencies, runs tests or builds the project. It hands a version to a job the user owns.
-- **Same versions as semantic-release.** A project that migrates keeps getting the versions it would have got.
+- **Same versions as semantic-release.** A project that migrates keeps getting the versions it would have got, apart from the deliberate differences listed in section 20.
 - **Notes are pluggable.** Default notes need no setup. A user command, including an AI agent, can replace them.
 - **Easy to add.** A working setup is one workflow file copied from the README, with no config file.
 - **Small trusted surface.** Zero runtime npm dependencies, least-privilege jobs, no long-lived secrets in the recommended setup.
@@ -34,31 +34,19 @@ This guide is the source for the specifications. Every rule in it is meant to be
 - `pr` mode with a standing release pull request (planned next).
 - Writing `CHANGELOG.md` or any other commit back to the release branch in `auto` mode.
 - Forcing a version by hand. The commits decide.
+- Attaching files to the GitHub release. A project that needs this uploads them in its own step after finalize.
 - Linting commit messages. Use a separate PR title check.
 - Building, testing or bundling the user’s project.
 
 ## 2. Glossary and core concepts
 
-| Term | Meaning |
-| --- | --- |
-| Release branch | The branch whose merges produce releases. `main` by default. |
-| Last release tag | The highest valid semver tag with the configured prefix that is reachable from the release branch head. |
-| Releasable commit | A commit whose type or footer maps to a bump: `feat`, `fix`, `perf`, a revert, or any breaking change. |
-| Bump | `major`, `minor`, `patch` or `none`. |
-| Plan | The read-only decision about a release: version, commit SHA, commits and notes. Stored as `plan.json`. |
-| Planned SHA | The exact commit the plan was computed for. Build, publish and tag all use this commit, never “the current head”. |
-| Preflight | Checks inside plan that the rest of the pipeline can succeed. |
-| Publish | Putting the built package on the registry under the planned version. Owned by the user’s job. |
-| Finalize | Creating the git tag and the GitHub release. The only step that writes to the repository. |
-| Notes command | A user command that writes the release notes to a file mergeship provides. |
-| Healing | Creating a missing tag for a version that is already on the registry. |
-| Draft marker | An optional draft GitHub release that shows a release is in flight. A draft does not create a tag. |
+The project's terms are defined in [GLOSSARY.md](../GLOSSARY.md), and this guide uses them as defined there. The reasons behind the central one, that a release exists once it is published, are in [ADR 0001](../docs/adr/0001-release-exists-once-published.md).
 
 ### Invariants
 
 These hold in every mode and every failure path. Each one needs a test.
 
-1. Plan writes nothing to the repository, the registry or GitHub releases. The only exception is the optional draft marker.
+1. Plan writes nothing to the repository, the registry or GitHub releases.
 2. A tag `vX.Y.Z` exists only if version `X.Y.Z` was published, or publishing is disabled for the project.
 3. A tag always points at the planned SHA of its plan.
 4. The same commit range always produces the same version.
@@ -102,7 +90,7 @@ mergeship/
       commit.ts          # parse one commit message
       bump.ts            # commits -> bump
       semver.ts          # parse, compare, increment
-      version.ts         # last tag + bump -> next version
+      version.ts         # last release + bump -> next version
       notes.ts           # default notes renderer
       plan.ts            # build the Plan object
       schema.ts          # Plan and ReleaseInput types, schema_version
@@ -143,16 +131,17 @@ mergeship/
 
 A release is three jobs that run in order: plan, publish, finalize. mergeship owns plan and finalize. The user owns publish and everything before it (install, test, build).
 
-1. **Plan** (read-only). Find the last release tag, read the commits since it, compute the bump and the next version, run preflight, produce the notes, write `plan.json` and `notes.md`, and expose `released`, `version` and `sha` as outputs.
+1. **Plan** (read-only). Find the last release, read the commits since it, compute the bump and the next version, find releases that need healing, run preflight, produce the notes, write `plan.json` and `notes.md`, and expose `released`, `version`, `sha` and `heal` as outputs.
 2. **Build and publish** (user job, runs only if `released` is `true`). Check out the planned SHA, install, build, then publish under the planned version. The optional `mergeship publish` command stamps the version and publishes.
-3. **Finalize** (runs only if publish succeeded). Verify the plan is still valid, create the tag on the planned SHA, create the GitHub release with the notes.
+3. **Finalize** (runs if publish succeeded, or if there is nothing to publish but something to heal). Check that the planned SHA is still on the release branch, heal unfinalized releases, confirm the publish, create the tag on the planned SHA, create the GitHub release with the notes.
 
 ### State after each step
 
 | After | Repository | Registry | GitHub releases |
 | --- | --- | --- | --- |
-| Plan | unchanged | unchanged | unchanged, or one draft if `draft` is on |
-| Publish | unchanged | version `X.Y.Z` exists | unchanged |
+| Plan | unchanged | unchanged | unchanged |
+| Draft (optional job) | unchanged | unchanged | one draft marker |
+| Publish | unchanged | version `X.Y.Z` exists: the release now exists | unchanged |
 | Finalize | tag `vX.Y.Z` on the planned SHA | version `X.Y.Z` exists | release `vX.Y.Z` published |
 
 ### Why this order
@@ -163,14 +152,20 @@ A registry version can never be reused, so publish is the step that cannot be un
 
 - Plan writes `plan.json` and `notes.md` into a plan directory (default `.mergeship/` in the workspace, never committed).
 - In GitHub Actions, the plan action uploads that directory as the artifact `mergeship-plan`. The finalize action downloads it.
-- Small values (`released`, `version`, `sha`, `tag`) are also job outputs, so the user’s job can use them in `if:` and `with:` without touching the artifact.
+- Small values (`released`, `version`, `sha`, `tag`, `heal`) are also job outputs, so the user’s job can use them in `if:` and `with:` without touching the artifact.
 - On other CI systems, pass the directory between jobs with that system’s artifact feature and point the CLI at it with `--plan-dir`.
 
 ### Concurrency
 
-Only one release pipeline may run per repository at a time. In GitHub Actions this is a workflow-level `concurrency` group with `cancel-in-progress: false`, so a second merge waits for the first release to finish and then plans from the new tag.
+Only one release pipeline may run per repository at a time. In GitHub Actions this is a workflow-level `concurrency` group with `cancel-in-progress: false`, so a second merge waits for the first release to finish and then plans from the new release.
 
 Without this, two merges can both plan `1.3.0`, and the second publish fails. That failure is safe (nothing is tagged) but confusing, so the quick start always includes the concurrency group and preflight warns if it cannot detect one.
+
+### Out-of-date plans
+
+The concurrency group does not cover one case: someone re-runs an old pipeline after a newer one has released. If run A planned `1.3.0` and failed, and run B then released `2.0.0`, the version `1.3.0` is still free, and publishing it would move npm's `latest` backwards.
+
+A plan is out of date once a higher release exists. Version 1 has one release branch, so any higher stable version on the registry counts. Preflight and `mergeship publish` both refuse an out-of-date plan. Nothing is lost, because the higher release already contains the older commits.
 
 ### How not to wire it
 
@@ -204,7 +199,7 @@ export interface ParsedCommit {
   breaking: boolean;
   breakingNote?: string;
   revert?: { sha?: string; header?: string };
-  skip: boolean;        // contains [skip release] or [release skip]
+  skip: boolean;        // header contains [skip release] or [release skip], and the commit is not breaking
   pr?: number;          // from a trailing "(#123)" in the header
 }
 ```
@@ -237,11 +232,23 @@ The type does not matter. `chore!: drop Node 18` is a breaking change and trigge
 
 ### Reverts
 
-A commit is a revert if its header matches `Revert "<header>"` or its type is `revert`. If the body contains `This reverts commit <sha>.`, the SHA is recorded.
+A commit is a revert if its type is `revert` or its header matches this pattern:
+
+```
+^Revert "(?<header>.+)"(?: \(#(?<pr>\d+)\))?$
+```
+
+- Any skip marker, and the space before it, is removed before matching, both from this header and from the headers it is compared with.
+- The optional number covers GitHub's revert button. Squash merging its pull request gives a header such as `Revert "feat: add glob support (#42)" (#43)`, where `#43` is the revert's own PR and the quoted header keeps the original number.
+- The quoted header is recorded. For type `revert`, the subject is recorded instead.
+- If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button names the pull request instead of a SHA, so the header is often the only match available.
 
 ### Skip marker
 
-A commit whose message contains `[skip release]` or `[release skip]` (any letter case) is marked `skip` and is ignored by the bump calculation and the notes.
+A commit whose header contains `[skip release]` or `[release skip]` (any letter case) is marked `skip` and is left out of the bump calculation and the notes. Its changes still ship with the next release.
+
+- **Only the header counts.** A marker in the body is ignored, so one commit listed in a squash body cannot silence the whole pull request.
+- **A breaking change cannot be skipped.** The marker is ignored on a breaking commit and a warning is logged. Otherwise a version number could hide a breaking change from users.
 
 ### Examples
 
@@ -254,6 +261,9 @@ A commit whose message contains `[skip release]` or `[release skip]` (any letter
 | `perf: cache resolved mocks` | type `perf` |
 | `docs: fix typo` | type `docs`, no release |
 | `Revert "feat: add glob support"` | revert |
+| `Revert "feat: add glob support (#42)" (#43)` | revert of `feat: add glob support (#42)`, pr 43 |
+| `fix: b [skip release]` | type `fix`, skipped |
+| `feat!: drop v1 [skip release]` | type `feat`, breaking, not skipped; warning |
 | `Merge pull request #12 from user/branch` | not conventional, ignored |
 | `Feat: add thing` | not conventional (uppercase type) |
 | `feat:add thing` | not conventional (no space after colon) |
@@ -270,7 +280,7 @@ Move handlers to the default export.
 
 ### Squash and merge commits
 
-- **Squash merge.** GitHub puts the PR title in the header and, depending on repository settings, the list of original commits in the body. Only the header and `BREAKING CHANGE:` lines are read. Bullet lines such as `* feat: something` in the body do not count as commits.
+- **Squash merge.** GitHub puts the PR title in the header and, depending on repository settings, the list of original commits in the body. Only the header and `BREAKING CHANGE:` lines are read. Bullet lines such as `* feat: something` in the body do not count as commits, and a skip marker in them has no effect.
 - **Merge commit.** The merge commit itself is not conventional and is ignored. The commits it brings in are in the range and are parsed one by one.
 - **Rebase merge.** Every commit is parsed one by one.
 
@@ -285,45 +295,53 @@ Because squash merging makes the PR title the only input, the setup guide recomm
 
 ## 6. Version calculation
 
-The next version is the last release version incremented by the highest bump found in the commits since that release. The rules match semantic-release’s defaults.
+The next version is the last release version incremented by the highest bump found in the commits since that release. The rules match semantic-release’s defaults, apart from the differences listed in section 20.
 
 ### Bump rules
 
 | Commit | Bump |
 | --- | --- |
-| Breaking change (any type) | major |
+| Breaking change (any type, even if marked `[skip release]`) | major |
 | `feat` | minor |
 | `fix` | patch |
 | `perf` | patch |
 | Revert of a commit outside the range | patch |
 | Any other type (`docs`, `chore`, `ci`, `test`, `refactor`, `style`, `build`) | none |
 | Not conventional | none |
-| Marked `[skip release]` | none, even if breaking |
+| Marked `[skip release]` and not breaking | none |
 
 The release bump is the highest bump of all commits in the range: major over minor over patch over none. If it is none, there is no release: plan sets `released` to `false` and exits with success.
 
 ### Reverts inside the range
 
-If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by SHA from `This reverts commit <sha>.`, and by header text when the SHA is missing.
+If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by SHA from `This reverts commit <sha>.`, and by exact header text when the SHA is missing.
+
+- Go through the reverts from newest to oldest, and pair each one with the newest earlier commit that matches and is not already paired. A revert of a revert then cancels the first revert and leaves the original commit in place.
+- Remove revert pairs before skipped commits. A revert marked `[skip release]` must still cancel the commit it reverts, or the notes would announce a change that is no longer there.
 
 Example: `feat: add glob support` followed by its revert, plus `fix: typo in error`, gives a patch release, not a minor one.
 
-### Finding the last release tag
+### Finding the last release
 
-1. List all tags.
-2. Keep tags that start with the tag prefix (default `v`) and whose remainder is a valid semver version without pre-release or build parts.
-3. Keep tags whose commit is an ancestor of the planned SHA.
-4. Pick the highest by semver order, not by date.
+A release exists once it is published, so the last release may not have a tag yet.
 
-The commit range is `<last tag>..<planned SHA>`. With no matching tag, the range is the whole history up to the planned SHA.
+1. List all tags. Keep those that start with the tag prefix (default `v`), whose remainder is a valid semver version without pre-release or build parts, and whose commit is an ancestor of the planned SHA.
+2. Unless publishing is disabled, list the versions on the registry. Keep stable versions whose `gitHead` is an ancestor of the planned SHA.
+3. Pick the highest version from both lists by semver order, not by date.
+
+A tag counts even if its version is not on the registry. mergeship never creates such a tag, but a project that migrates may have one, and semantic-release would count from it too.
+
+The commit range is `<last release commit>..<planned SHA>`, where the last release commit is the one its tag points at, or its `gitHead` if it has no tag. With no last release, the range is the whole history up to the planned SHA.
 
 ### First release
 
-With no previous release tag, the first release is `1.0.0`, as soon as there is at least one releasable commit. The bump level does not change that: a `fix`, a `feat` and a breaking change all give `1.0.0`.
+With no last release, the first release is `1.0.0`, as soon as there is at least one releasable commit. The bump level does not change that: a `fix`, a `feat` and a breaking change all give `1.0.0`.
+
+A project that has only published by hand, without tags, does have a last release if the registry recorded a `gitHead` from this history. Its next version continues from there.
 
 ### No special 0.x mode
 
-There are no reduced bumps below `1.0.0`. If the last tag is `v0.4.2` and a breaking change lands, the next version is `1.0.0`. A `feat` gives `0.5.0` and a `fix` gives `0.4.3`.
+There are no reduced bumps below `1.0.0`. If the last release is `0.4.2` and a breaking change lands, the next version is `1.0.0`. A `feat` gives `0.5.0` and a `fix` gives `0.4.3`.
 
 ### Incrementing
 
@@ -344,38 +362,41 @@ There are no reduced bumps below `1.0.0`. If the last tag is `v0.4.2` and a brea
 | `feat: a`, `fix!: b` | `2.0.0` |
 | `docs: a`, `chore: b` | no release |
 | `feat: a [skip release]` | no release |
+| `feat!: a [skip release]`, `fix: b` | `2.0.0` |
 | `feat: a`, `Revert "feat: a"` | no release |
+| `feat: a`, `Revert "feat: a" [skip release]` | no release |
 | `perf: a` | `1.2.4` |
 | `update readme` | no release |
 
 ### The version in `package.json` is ignored
 
-The tag is the only source of truth for the last version. In `auto` mode the `version` field in the repository is a placeholder (the docs recommend `0.0.0-development`) and the real version is stamped into the working copy at publish time.
+The last release comes from the tags and the registry, never from this file. In `auto` mode the `version` field in the repository is a placeholder (the docs recommend `0.0.0-development`) and the real version is stamped into the working copy at publish time.
 
 ### How not to compute versions
 
 - Do not sort tags by creation date. A backported `v1.2.5` created after `v2.0.0` must not become “the last release”.
 - Do not use tags that are not ancestors of the planned SHA. A tag on another branch belongs to another line of history.
-- Do not read the registry to decide the next version. The registry is only checked in preflight, to detect a version that is already taken.
+- Do not count from the last tag alone. After a failed finalize the newest release has no tag, and its version would be planned a second time.
+- Do not use a registry version that was not built from this history. The registry says which release was last; the commits alone decide the bump.
 - Do not offer a flag that forces a version. If a specific version is needed, the fix is a commit of the right type.
 
 ## 7. Plan step
 
-Plan decides whether there is a release and what it contains, and writes that decision to disk. It needs read access to the repository and nothing else.
+Plan decides whether there is a release and what it contains, and writes that decision to disk. It needs read access to the repository and the registry, and nothing else.
 
 ### Algorithm
 
 1. Resolve the planned SHA: the head of the checked-out commit. Refuse to run on a shallow clone (see errors below).
-2. Heal: if the registry has a version that is higher than the last release tag and that version’s published `gitHead` is an ancestor of the planned SHA, report a missing tag. Plan cannot write, so it sets `heal` in the plan and finalize creates the tag first (section 10).
-3. Find the last release tag (section 6).
+2. Find the last release (section 6).
+3. Find the releases that need healing (section 10) and record them in `heal`, oldest first, each with its default notes. Plan cannot write, so finalize does the healing.
 4. Read and parse the commits in the range (section 5).
-5. Remove skipped commits and revert pairs. Compute the bump.
-6. If the bump is none: write a plan with `released: false`, print why, exit 0.
+5. Remove revert pairs, then skipped commits. Compute the bump.
+6. If the bump is none: write a plan with `released: false` and any `heal` entries, set outputs, print why, exit 0.
 7. Compute the next version and the tag name.
 8. Run preflight.
 9. Enrich commits with pull request data from the GitHub API when a token is available (title, body, labels, author login). Missing data is not an error.
-10. Render the default notes. Run the notes command if one is configured (section 8).
-11. Write `plan.json` and `notes.md`. Set outputs. Write the job summary.
+10. Render the default notes. If a notes command is configured, write a copy of the plan to a temp file and run the command against the copy (section 8).
+11. Write `plan.json` from memory, after the notes command has exited, and `notes.md`. Set outputs. Write the job summary.
 
 ### Preflight
 
@@ -385,7 +406,8 @@ Preflight exists so that problems stop the run in the first step, with a message
 | --- | --- | --- |
 | Full history is present | `git rev-parse --is-shallow-repository` is `false` | Error: tell the user to set `fetch-depth: 0` |
 | Tag does not exist yet | Look up `refs/tags/vX.Y.Z` | If it points at the planned SHA: treat the release as done, `released: false`. Otherwise error |
-| Version is free on the registry | `GET https://registry.npmjs.org/<name>` and look for the version | If taken and `gitHead` matches the planned range: schedule healing. Otherwise error |
+| Version is free on the registry | `GET https://registry.npmjs.org/<name>` and look for the version | Error. A version built from this history would have been found as the last release, so this one was not |
+| Plan is not out of date | No higher stable version is on the registry | Error: a higher release exists (section 4) |
 | Package is publishable | `package.json` has a `name` and is not `private: true` | Error, unless publishing is disabled |
 | Registry token is accepted | Only when a token is passed to plan: `GET /-/whoami` | Error: token expired or invalid |
 | Running on the release branch | Compare the ref with the configured branch | Error on any other branch, unless `--dry-run` |
@@ -397,14 +419,17 @@ The publish identity for trusted publishing (OIDC) lives in the publish job, not
 
 | Output | Example | Notes |
 | --- | --- | --- |
-| `released` | `true` | String `true` or `false` |
+| `released` | `true` | String `true` or `false`. See the note below |
 | `version` | `1.3.0` | Empty when not released |
 | `tag` | `v1.3.0` | Empty when not released |
 | `sha` | `9f2c1ab4...` | Full 40-character SHA |
 | `bump` | `minor` | `major`, `minor`, `patch` or `none` |
 | `previous` | `1.2.4` | Empty on the first release |
+| `heal` | `false` | String `true` when there are unfinalized releases to heal |
 | `notes-file` | `.mergeship/notes.md` | Path to the final notes |
 | `plan-file` | `.mergeship/plan.json` | Path to the plan |
+
+`released: true` means that this plan contains a release, not that the release exists yet. It exists only once it is published. The name is kept because it is short and reads well in a workflow's `if:`.
 
 ### `plan.json`
 
@@ -414,7 +439,7 @@ This file is a public contract: the notes command reads it and finalize depends 
 // src/core/schema.ts
 export interface Plan {
   schema_version: 1;
-  released: boolean;
+  released: boolean;          // the plan contains a release; it is not published yet
   reason?: string;            // set when released is false
   version?: string;           // "1.3.0"
   previous?: string;          // "1.2.4"
@@ -425,9 +450,16 @@ export interface Plan {
   repository: string;         // "owner/repo"
   compare_url?: string;
   created_at: string;         // ISO 8601
-  heal?: { version: string; tag: string; sha: string };
-  commits: PlanCommit[];      // releasable and non-releasable, skipped ones removed
+  heal: HealEntry[];          // unfinalized releases, oldest first; empty when none
+  commits: PlanCommit[];      // releasable and non-releasable, skipped ones and revert pairs removed
   default_notes: string;      // markdown
+}
+
+export interface HealEntry {
+  version: string;            // "1.2.4"
+  tag: string;                // "v1.2.4"
+  sha: string;                // the commit the release was built from
+  notes: string;              // default notes for the release's own commit range
 }
 
 export interface PlanCommit {
@@ -460,6 +492,7 @@ Example:
   "repository": "owner/mocks-to-msw",
   "compare_url": "https://github.com/owner/mocks-to-msw/compare/v1.2.4...9f2c1ab",
   "created_at": "2026-12-29T14:00:00Z",
+  "heal": [],
   "commits": [
     {
       "sha": "4e1d0c7a...",
@@ -485,6 +518,7 @@ Example:
 | Shallow clone | History is incomplete. Add `fetch-depth: 0` to `actions/checkout`. |
 | No releasable commits | No release: the 3 commits since v1.2.4 are `docs`, `chore`, `ci`. This is not an error. |
 | Version already on the registry, unrelated | 1.3.0 already exists on npm and was not published from this history. Check for a deleted tag. |
+| Out-of-date plan | 1.3.0 was not published because 2.0.0 is already released and contains its commits. Nothing was changed. No action is needed. |
 | Token rejected | The registry rejected the token (401). It may have expired. Nothing was changed. |
 
 ### How not to build plan
@@ -559,7 +593,7 @@ Contract:
 | --- | --- |
 | When | After the version is computed and preflight passed, only when `released` is `true` |
 | How | Through the shell (`sh -c` on Linux and macOS, `cmd /c` on Windows), working directory = repository root |
-| `MERGESHIP_INPUT` | Absolute path to `plan.json`. Read-only for the command by convention |
+| `MERGESHIP_INPUT` | Absolute path to a copy of the plan. Changes to it have no effect |
 | `MERGESHIP_OUTPUT` | Absolute path to an empty temp file. The command writes markdown here |
 | `MERGESHIP_VERSION`, `MERGESHIP_TAG`, `MERGESHIP_PREVIOUS` | Convenience copies of plan fields |
 | Environment | Inherited from the step, so the user passes API keys with `env:` |
@@ -625,15 +659,16 @@ const notes = await callYourModel(prompt); // your provider's client
 await Bun.write(process.env.MERGESHIP_OUTPUT!, notes);
 ```
 
-### Extra documents
+### What the command cannot change
 
-The command may write more files (a migration guide, a docs page) into the directory named by `MERGESHIP_ASSETS_DIR`. Finalize attaches every file in that directory to the GitHub release. Limits: 10 files, 5 MB each.
+- **The plan.** The command gets a copy, and mergeship writes the real `plan.json` after the command exits. This prevents accidental changes. It is not a sandbox, because the command runs in the same job.
+- **The files on the GitHub release.** Version 1 attaches none. Sanitizing covers only the notes, so an attached file would be an unchecked way for a misled agent to reach users. Put a migration guide in the notes or link to it from them.
 
 ### How to use the notes command well
 
 - Start from `default_notes` and improve it. If the model call fails, write nothing and let the default apply.
 - Keep the script in the repository so changes to it are reviewed.
-- Turn on `draft: true` while you are tuning an agent, and publish the draft by hand.
+- Tune an agent locally: point `MERGESHIP_INPUT` at a saved `plan.json` and `MERGESHIP_OUTPUT` at a temp file, then run the script.
 
 ### How not to
 
@@ -659,7 +694,7 @@ Steps 3 and 4 are what `mergeship publish` does. Steps 1 and 2 are never done by
 ### `mergeship stamp <version>`
 
 - Writes `version` into `package.json` (and `jsr.json` if present) in the working copy.
-- Writes `gitHead` with the current commit SHA into `package.json`, so the registry entry records which commit it was built from. Healing relies on this.
+- Writes `gitHead` with the current commit SHA into `package.json`, so the registry entry records which commit it was built from. Finding the last release, confirming the publish and healing all rely on this.
 - Keeps the file’s formatting: indentation and trailing newline are preserved, only the two values change.
 - Never commits. The change exists only in the CI working copy.
 - Refuses a version that is not valid semver.
@@ -670,10 +705,11 @@ Algorithm:
 
 1. Read the version from `--version` or from `plan.json`.
 2. **Already published?** Query the registry for `<name>@<version>`. If it exists and its `gitHead` equals the current commit: print “already published”, exit 0. If it exists with a different or missing `gitHead`: error, nothing is changed.
-3. **Identity check.** With a token: call `/-/whoami`. With trusted publishing: confirm the OIDC environment variables are present and request the ID token. A failure here stops before any change.
-4. Stamp the version.
-5. Run the package manager’s publish command with the dist-tag `latest` and provenance enabled.
-6. Confirm: query the registry again until the version is visible (retry for up to 60 seconds).
+3. **Out of date?** If the registry has a higher stable version, refuse with exit code 5 (section 4). This comes after step 2, so re-running a job that already published still succeeds.
+4. **Identity check.** With a token: call `/-/whoami`. With trusted publishing: confirm the OIDC environment variables are present and request the ID token. A failure here stops before any change.
+5. Stamp the version.
+6. Run the package manager’s publish command with the dist-tag `latest` and provenance enabled.
+7. Confirm: query the registry again until the version is visible (retry for up to 60 seconds).
 
 ### Authentication
 
@@ -716,15 +752,17 @@ Without the publish action:
     - run: npm publish --provenance --access public
 ```
 
+This path has no out-of-date check, so do not re-run an old pipeline after a newer release.
+
 ### Projects that do not publish to a registry
 
-Set `publish: none` in the config or simply leave the publish job out. Finalize then depends only on plan, and the tag invariant becomes “a tag exists only if the pipeline before finalize succeeded”.
+Set `publish: none` in the config or simply leave the publish job out. Finalize then depends only on plan and runs when `released` or `heal` is `true`, and the tag invariant becomes “a tag exists only if the pipeline before finalize succeeded”.
 
 ### How not to publish
 
 - Do not publish from the plan job or the finalize job. Plan has no publish identity and finalize has repository write access; neither should run a build’s output.
 - Do not commit the stamped `package.json`. In `auto` mode nothing is pushed to the release branch.
-- Do not retry a failed publish under a new version number. Fix the cause and re-run the same job; the version is still free.
+- Do not retry a failed publish under a new version number. Fix the cause and re-run the same job. If a later merge has released a higher version by then, publish refuses, and nothing more is needed.
 - Do not use `--force` or unpublish to recover. If a wrong artifact was published, release a fix as the next version.
 - Do not pass the registry token to the build steps. Set it only on the publish step’s `env`.
 
@@ -735,18 +773,19 @@ Finalize is the only step that writes to the repository. It creates the tag on t
 ### Algorithm
 
 1. Load `plan.json` and `notes.md` from the plan directory. Refuse a `schema_version` it does not know.
-2. If `plan.heal` is set: create the missing tag and release for that earlier version first, using the same steps 5 to 7.
-3. If `released` is `false`: print the reason, exit 0.
-4. **Confirm the publish.** Unless publishing is disabled, query the registry for `<name>@<version>` and require that it exists and its `gitHead` equals `plan.sha`. If not: error, write nothing. Finalize does not trust that the previous job succeeded; it checks.
-5. **Create the tag.** `POST /repos/{owner}/{repo}/git/refs` with `ref: refs/tags/<tag>` and `sha: <plan.sha>`.
+2. If `released` is `false` and `heal` is empty: print the reason, exit 0.
+3. **Check the branch.** The planned SHA and every `heal` SHA must be on the release branch: `GET /repos/{owner}/{repo}/compare/<sha>...<branch>` must report `ahead` or `identical`. If not: exit code 5, write nothing. This catches a force push since the plan was made.
+4. **Heal.** For each entry in `heal`, oldest first, run steps 6 to 8 with that entry's version, tag, SHA and notes.
+5. If `released` is `false`: write the job summary, exit 0.
+6. **Confirm the publish.** Unless publishing is disabled, query the registry for `<name>@<version>` and require that it exists and its `gitHead` equals `plan.sha`. If not: error, write nothing. Finalize does not trust that the previous job succeeded; it checks.
+7. **Create the tag.** `POST /repos/{owner}/{repo}/git/refs` with `ref: refs/tags/<tag>` and `sha: <plan.sha>`.
    - If the tag already exists and points at `plan.sha`: continue.
    - If it exists and points elsewhere: error, write nothing more.
-6. **Create the release.** Look for an existing release for the tag (`GET /repos/{owner}/{repo}/releases/tags/<tag>`) and for a draft marker from plan.
+8. **Create the GitHub release.** Look for an existing one for the tag (`GET /repos/{owner}/{repo}/releases/tags/<tag>`) and for a draft marker.
    - None: `POST /repos/{owner}/{repo}/releases` with `tag_name`, `name` = the tag, `body` = notes, `draft: false`.
    - Draft marker: update it with the final notes and `draft: false`.
    - Already published: update the body only if it is empty, otherwise leave it alone.
-7. Upload files from the assets directory, skipping names that are already attached.
-8. Set outputs `tag` and `release-url`. Write the job summary.
+9. Set outputs `tag` and `release-url`. Write the job summary.
 
 ### Why through the API and not `git push`
 
@@ -765,24 +804,39 @@ Finalize is the only step that writes to the repository. It creates the tag on t
 | Tag exists on another SHA | Nothing | error |
 | Version not on the registry | Nothing | error |
 | Version on the registry with another `gitHead` | Nothing | error |
+| Planned SHA not on the release branch | Nothing | error |
+| Nothing new, unfinalized releases in `heal` | Heal each one, oldest first | 0 |
+| Nothing new, `heal` is empty | Nothing | 0 |
 
 ### Healing
 
-Healing covers one case: publish succeeded, finalize did not run or failed, and nobody re-ran it. The next plan notices a registry version that is newer than the last tag and was built from a commit in this history, and records it in `plan.heal`. The next finalize creates that tag first, then continues with the new release.
+Healing finalizes every release that was published but not fully finalized: its tag, its GitHub release or both are missing. It happens whether or not there is anything new to release.
 
-Healed releases get notes rendered by the default renderer for their own commit range. The notes command is not run for a healed release.
+How plan finds them:
 
-If the next merge has no releasable commits, plan still reports the heal and sets the output `heal` to `true`, so the workflow can run finalize for healing alone.
+1. Find the highest finalized release: a release tag in this history that also has a published GitHub release.
+2. Take every higher release in this history, from the tags and the registry, that lacks a tag or a GitHub release. Unless publishing is disabled, its version must be on the registry with a `gitHead` equal to the commit to be tagged. Leave out any that fail this and log a warning.
+3. Record them in `plan.heal`, oldest first.
+
+With no finalized release, nothing is healed. This keeps mergeship from tagging a project's old hand-published versions when it is adopted. The cost is that if the very first release fails to finalize, that job must be re-run by hand.
+
+If GitHub releases cannot be read, plan logs a warning and leaves healing to a later run.
+
+Healed releases get default notes for their own commit range. Plan renders them, because finalize has no checkout. The notes command is not run for a healed release.
+
+When there is nothing new to release, the output `heal` tells the workflow to run finalize for healing alone (section 12).
 
 ### Draft marker
 
-With `draft: true`, plan cannot create the draft because it is read-only. The draft is created by a tiny extra job with `contents: write` that runs right after plan (`mergeship draft`), before the build. It is optional and off by default. A draft release does not create a tag, so the tag-last invariant holds.
+The draft marker is created by a tiny extra job with `contents: write` that runs `mergeship draft` right after plan, before the build. Plan cannot create it, because plan is read-only. It is optional and not part of the standard workflow. A draft marker does not create a tag, so the tag-last invariant holds.
+
+Finalize publishes the draft marker without waiting for anyone, so it is not a way to review notes. To change notes after a release, edit the GitHub release; finalize leaves notes that are already there alone.
 
 ### How not to finalize
 
 - Do not create the tag from the release API’s side effect on the branch name. Always pass the planned SHA.
 - Do not move or delete a tag that points somewhere unexpected. Stop and tell the user; a wrong tag needs a human decision.
-- Do not run finalize when publish was skipped or cancelled. In Actions, `needs: [plan, publish]` with the default success condition does this, and step 4 is the second line of defence.
+- Do not run finalize when publish failed or was cancelled. The only time it may run after a skipped publish is for healing alone. The `if:` in section 12 does this, and step 6 is the second line of defence.
 - Do not re-run the notes command in finalize. Notes are fixed in plan so that what was previewed is what is published.
 
 ## 11. Failure handling and recovery
@@ -794,16 +848,17 @@ Every failure leaves a state that a re-run of the failed job, or the next merge,
 | 1 | Plan: shallow clone, bad config, API down | Nothing | Fix and re-run | Plan runs again from scratch |
 | 2 | Plan: preflight finds an expired token | Nothing | Renew the token, re-run | Same version is planned |
 | 3 | Notes command fails or times out | Nothing; warning in the log | Nothing required | Default notes are used, release continues |
-| 4 | Build or tests fail | Nothing | Fix with a new commit, or re-run if flaky | Next merge plans the same version again and includes the new commits |
+| 4 | Build or tests fail | Nothing | Fix with a new commit, or re-run if flaky | Next merge plans again from the same last release and includes the new commits |
 | 5 | Publish: identity rejected (expired token, OIDC not configured) | Nothing | Fix the identity, re-run the publish job | Publish and finalize complete |
 | 6 | Publish: registry outage or network error before upload | Nothing | Re-run the publish job | Publish and finalize complete |
 | 7 | Publish: upload succeeded but the job reported failure | Version on the registry, no tag | Re-run the publish job | Publish sees the version with the right `gitHead`, exits 0; finalize runs |
 | 8 | Finalize: GitHub API error before the tag | Version on the registry, no tag | Re-run finalize | Tag and release are created |
 | 9 | Finalize: tag created, release creation failed | Version and tag exist, no release | Re-run finalize | Release is created |
-| 10 | Finalize never re-run after case 7, 8 or 9 | Version on the registry, tag or release missing | Nothing | Next plan detects it and the next finalize heals it |
-| 11 | Two pipelines run at once | Second publish fails on a taken version | Add the concurrency group | Next merge plans from the new tag |
+| 10 | Finalize never re-run after case 7, 8 or 9 | Version on the registry, tag or GitHub release missing | Nothing, unless it was the first release: then re-run finalize | The next run heals it, even with nothing new to release |
+| 11 | Two pipelines run at once | Second publish fails on a taken version | Add the concurrency group | Next merge plans from the new release |
 | 12 | Planned SHA no longer on the branch (force push) | Depends on the step reached | Decide by hand | Finalize refuses to tag a commit that is not an ancestor of the branch head |
 | 13 | Tag exists on a different commit | Unchanged | Remove or fix the tag by hand | Plan and finalize refuse until it is resolved |
+| 14 | An old pipeline is re-run after a higher release | Unchanged | Nothing | Plan or publish refuses the out-of-date plan; the higher release already contains the commits |
 
 ### The expired-token case in detail
 
@@ -838,7 +893,7 @@ error: npm rejected the publish of mocks-to-msw@1.3.0 (403 Forbidden).
 
 - Do not roll back by deleting a tag or unpublishing a version. The design avoids needing rollback; a cleanup step that itself can fail makes things worse.
 - Do not retry a publish automatically more than the confirm loop in section 9. A second upload attempt after an ambiguous failure can itself fail with “version exists”; the idempotency check on re-run handles that case properly.
-- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command and optional pull request enrichment.
+- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal, which a later run repeats.
 
 ## 12. GitHub Actions
 
@@ -918,6 +973,7 @@ jobs:
       released: ${{ steps.plan.outputs.released }}
       version: ${{ steps.plan.outputs.version }}
       sha: ${{ steps.plan.outputs.sha }}
+      heal: ${{ steps.plan.outputs.heal }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -946,6 +1002,13 @@ jobs:
 
   finalize:
     needs: [plan, publish]
+    # after a successful publish, or for healing when there is nothing to publish
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' &&
+      needs.plan.outputs.released == 'false' &&
+      needs.plan.outputs.heal == 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1065,7 +1128,7 @@ Global:
 | 2 | Usage or configuration error | Unknown flag; invalid config key; shallow clone |
 | 3 | Preflight failed | Token rejected; version taken by unrelated history |
 | 4 | Remote operation failed | Registry or GitHub API error after retries |
-| 5 | Refused to protect an invariant | Tag exists on another SHA; publish not confirmed |
+| 5 | Refused to protect an invariant | Tag exists on another SHA; publish not confirmed; plan out of date at publish; planned SHA no longer on the release branch |
 
 “No release” is exit 0 on purpose. A pipeline that fails whenever someone merges a docs change trains people to ignore red builds.
 
@@ -1343,7 +1406,7 @@ for (const [messages, expected] of cases) {
 
 Also required at this level:
 
-- **Compatibility suite.** A fixture file of commit ranges with the version semantic-release produces for each. It is generated once by running semantic-release in dry-run mode against fixture repositories and committed as data. It guards the compatibility promise.
+- **Compatibility suite.** A fixture file of commit ranges with the version semantic-release produces for each. It is generated once by running semantic-release in dry-run mode against fixture repositories and committed as data. It guards the compatibility promise. Ranges that hit a deliberate difference (section 20) are kept in a separate list with both expected versions.
 - **Property tests** for semver: incrementing always yields a higher version; the order of commits never changes the bump.
 - **Snapshot tests** for default notes.
 
@@ -1406,7 +1469,8 @@ The short list to keep next to the editor. Each line is explained in the section
 | Keep every rule in `core` as a pure function | Read files, env or the network in `core` | 3 |
 | Use the planned SHA everywhere | Use “the current head” in publish or finalize | 4 |
 | Return “no release” as success | Fail the pipeline when nothing is releasable | 6, 13 |
-| Pick the last tag by semver order and ancestry | Sort tags by date | 6 |
+| Pick the last release by semver order and ancestry, tagged or not | Sort by date, or count from the last tag alone | 6 |
+| Refuse a plan once a higher release exists | Publish any version that is still free | 4, 9 |
 | Write the tag only after confirming the registry | Trust that the previous job succeeded | 10 |
 | Make every step safe to run twice | Assume a step runs exactly once | 10, 11 |
 | Say what state was left behind in every error | Print a bare HTTP status | 11 |
@@ -1440,30 +1504,29 @@ The work is ordered so that each milestone is usable by itself and the riskiest 
 | --- | --- | --- | --- |
 | 0 | Decisions | Final name, npm name registered, repository created with protections, open questions in section 20 answered | Every item in section 20 is ticked or moved to a later milestone |
 | 1 | Core | `commit`, `bump`, `semver`, `version`, `notes` in `core`; unit tests; compatibility suite | 100% coverage on `core`; compatibility fixtures pass |
-| 2 | Plan | Git adapter, `plan` command, `plan.json`, preflight, CLI output and exit codes | `bunx mergeship plan --dry-run` gives the right version on mocks-to-msw’s real history |
-| 3 | Finalize | GitHub adapter, `finalize`, idempotency and failure tests | Every row of the idempotency table passes with fakes and against the local fake server |
-| 4 | Publish | Registry adapter, `stamp`, `publish`, identity check, confirm loop | Failure rows 5 to 7 pass; a sandbox package is published with provenance |
+| 2 | Plan | Git adapter, read-only registry and GitHub adapters, `plan` command, `plan.json`, preflight, CLI output and exit codes | `bunx mergeship plan --dry-run` gives the right version on mocks-to-msw’s real history |
+| 3 | Finalize | GitHub write operations, `finalize`, healing, idempotency and failure tests | Every row of the idempotency table passes with fakes and against the local fake server |
+| 4 | Publish | `stamp`, `publish`, identity check, confirm loop | Failure rows 5 to 7 pass; a sandbox package is published with provenance |
 | 5 | Actions and binaries | Compile targets, installer with verification, three composite actions, end-to-end tests | The four end-to-end scenarios pass on Linux, macOS and Windows |
 | 6 | First adopter | mocks-to-msw migrated from semantic-release; mergeship released by itself | Two real releases of each project with no manual step |
-| 7 | Notes command and preview | `notes-command`, sanitizing, assets, PR preview comment | Agent example works in the sandbox; preview comment appears on a PR |
+| 7 | Notes command and preview | `notes-command`, sanitizing, PR preview comment | Agent example works in the sandbox; preview comment appears on a PR |
 | 8 | `1.0.0` | Docs, migration guide, `SECURITY.md`, contribution guide | Public announcement |
 
 ### After `1.0.0`
 
 In rough priority order:
 
-1. Healing when there is no new release, as a scheduled or manual workflow.
-2. Draft marker.
-3. Pre-release channels (`beta`, `alpha`, `next`) and maintenance branches (`1.x`), following semantic-release’s branch model.
-4. `pr` mode with a standing release pull request and `CHANGELOG.md`.
-5. Per-platform npm packages so `npx` works without Bun.
-6. JSR as a registry.
-7. Monorepo support.
-8. GitLab CI.
+1. Draft marker.
+2. Pre-release channels (`beta`, `alpha`, `next`) and maintenance branches (`1.x`), following semantic-release’s branch model.
+3. `pr` mode with a standing release pull request and `CHANGELOG.md`.
+4. Per-platform npm packages so `npx` works without Bun.
+5. JSR as a registry.
+6. Monorepo support.
+7. GitLab CI.
 
 ### Why this order
 
-- Milestones 1 to 3 need no registry and no secrets, so they can be built and tested entirely offline.
+- Milestones 1 to 3 publish nothing and need no secrets. They only read the registry, so they can be built and tested offline against the fakes and the local fake server.
 - Milestone 2 ends with a check against a real repository’s history, which is the earliest point to find a compatibility surprise.
 - Publish comes after finalize because finalize’s checks define what publish must leave behind (`gitHead`, the confirm loop).
 - The notes command comes after the first real adoption on purpose: the default notes must be good enough alone, and the release path must be proven before an optional feature is added to it.
@@ -1475,9 +1538,10 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 ### To verify against documentation
 
 - [ ] **Trusted publishing support per package manager.** Does `bun publish` support npm’s OIDC trusted publishing and provenance, or must the publish command call `npm publish`? Affects section 9. Before milestone 4.
-- [ ] **`gitHead` on the registry.** Does the npm registry store and return `gitHead` for a version when it is set in `package.json`, for every package manager’s publish command? Healing and the publish confirmation depend on it. If not, use the provenance attestation’s source commit instead. Before milestone 3.
+- [ ] **`gitHead` on the registry.** Does the npm registry store and return `gitHead` for a version when it is set in `package.json`, for every package manager’s publish command? Finding the last release, healing and the publish confirmation depend on it. If not, use the provenance attestation’s source commit instead. Before milestone 2, because plan already needs it.
 - [ ] **semantic-release and `!`.** This guide treats `feat!:` as breaking, following Conventional Commits 1.0. Confirm whether semantic-release’s default preset does the same; if it does not, document it as a deliberate superset. Before milestone 1.
 - [ ] **semantic-release and reverts.** Confirm that a revert outside the range is a patch release and that a revert pair inside the range is dropped, as section 6 states. Before milestone 1.
+- [ ] **semantic-release and `[skip release]`.** Confirm that it honours the marker anywhere in the message, even on a breaking change, and how it treats a skipped revert, so that the differences below are stated correctly. Before milestone 1.
 - [ ] **semantic-release and type letter case.** Confirm that `Feat:` is not treated as `feat`. Before milestone 1.
 - [ ] **GitHub release body limit.** Find the exact maximum length and set `notes.max_bytes` below it. Before milestone 7.
 - [ ] **Bun 1.5 compile.** Confirm cross-compilation targets, the exact trim flag, and whether the ahead-of-time compiler is marked stable. Measure the binary size per target. Before milestone 5.
@@ -1491,7 +1555,6 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 - [ ] **Repository path of the actions.** `owner/name/action/plan@v1` as in this guide, or a root `action.yml` with a `command` input so the action can be listed in the Marketplace. Milestone 5.
 - [ ] **Placeholder version in `package.json`.** `0.0.0-development` as semantic-release projects use, or leave the field as it is. Milestone 2.
 - [ ] **Lightweight or annotated tags.** The Git refs API creates lightweight tags in one call; annotated tags need two calls and a tagger identity. Milestone 3.
-- [ ] **Healing without a new release.** Whether version 1 includes a workflow recipe that runs finalize when plan reports `heal` but no release. Milestone 3.
 - [ ] **License.** MIT is assumed. Milestone 0.
 - [ ] **Minimum supported Bun version** for the npm package. Milestone 5.
 
@@ -1502,6 +1565,10 @@ These are intended and go into the migration guide.
 | Topic | semantic-release | mergeship |
 | --- | --- | --- |
 | Order | Tag, then publish | Publish, then tag |
+| Last release | The highest matching tag | The highest published version from this history, tagged or not |
+| `[skip release]` on a breaking change | Skipped (to be confirmed) | Ignored with a warning; the release is major |
+| `[skip release]` in the commit body | Honoured (to be confirmed) | Ignored; only the header counts |
+| `[skip release]` on a revert in the range | The reverted commit still counts (to be confirmed) | The pair still cancels out |
 | Build | Runs inside the release process through plugins | Separate job owned by the user |
 | Notes customisation | Plugin configuration | Any command that writes a file |
 | Changelog file and release commit | Available through plugins | Not in `auto` mode |
