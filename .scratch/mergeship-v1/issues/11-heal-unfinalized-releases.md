@@ -4,17 +4,16 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Plan lists them in `heal` with default notes for their own range, following section 10
 - [x] With no finalized release, nothing is healed
 - [x] If GitHub releases cannot be read, plan warns and leaves healing to a later run
 - [x] Finalize heals before the new release, and when there is no new release
-- [ ] Failure table rows 7 to 10 pass
+- [x] Failure table rows 7 to 10 pass
 
 ## Comments
 
-- **Open: row 7 of the failure table.** Rows 8, 9 and 10 have tests. In row 7 the user re-runs `publish`, which is ticket 12. Tick the criterion once its "already published from this commit" test passes; what finalize does after it is covered.
 - The rule is `findUnfinalized` in `src/core/heal.ts`. `src/commands/healing.ts` asks GitHub and renders the notes.
 - To find the highest finalized release, plan looks up the GitHub release of each release tag, highest first. Normally that is one request. It never relies on seeing drafts. It stops after 100 tags, and after the first one if the project has no GitHub release at all.
 - An error of finalize starts its second line with "Already healed: v1.2.5." if something was healed before it (`afterHealing` in `src/commands/finalize.ts`).
