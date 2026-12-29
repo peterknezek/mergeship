@@ -34,6 +34,30 @@ export function publishedVersions(document: unknown): PublishedVersion[] {
     .sort((a, b) => compare(b.version, a.version));
 }
 
+/**
+ * The version that the dist-tags name as `latest`, if it is stable and not among these. The full
+ * document can come from a cache that does not have it yet.
+ */
+export function unlistedLatest(
+  published: PublishedVersion[],
+  distTags: unknown,
+): Version | undefined {
+  const { latest } = Object(distTags);
+  const version = parseStable(String(latest));
+  return version &&
+    published.every((known) => compare(known.version, version) !== 0)
+    ? version
+    : undefined;
+}
+
+/** Adds a version to the others, which are sorted highest first. */
+export function withVersion(
+  published: PublishedVersion[],
+  added: PublishedVersion,
+): PublishedVersion[] {
+  return [...published, added].sort((a, b) => compare(b.version, a.version));
+}
+
 /** Reads the registry entry of one version. */
 export function readEntry(version: Version, entry: unknown): PublishedVersion {
   const { gitHead, dist } = Object(entry);

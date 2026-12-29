@@ -90,6 +90,16 @@ export interface Trusted {
 export interface State {
   /** Package name to versions. */
   npm?: Record<string, Versions>;
+  /**
+   * Package name to the versions that its document does not show yet, because it comes from a
+   * cache. The dist-tags know them.
+   */
+  stale?: Record<string, string[]>;
+  /**
+   * Package name to its dist-tags, or null for a registry without that endpoint. Without an entry,
+   * `latest` is the version that was published last.
+   */
+  distTags?: Record<string, Record<string, string> | null>;
   /** `name@version` to the answer of the attestations endpoint. */
   attestations?: Record<string, unknown>;
   /** The tokens the registry accepts. Without it, any token. */
@@ -570,6 +580,15 @@ function npm(
   if (method === "GET" && /^\/-\/package\/.+\/visibility$/.test(path))
     return json(200, { public: state.trusted?.publicPackage ?? false });
 
+  const [, listed] = /^\/-\/package\/(.+)\/dist-tags$/.exec(path) ?? [];
+  if (method === "GET" && listed !== undefined) {
+    const latest = Object.keys(state.npm?.[listed] ?? {}).at(-1);
+    const tags = state.distTags?.[listed] ?? (latest && { latest });
+    return tags && state.distTags?.[listed] !== null
+      ? json(200, tags)
+      : missing();
+  }
+
   const [, name, version] =
     /^\/((?:@[^/]+\/)?[^/@-][^/]*)(?:\/([^/]+))?$/.exec(path) ?? [];
   if (name === undefined) return undefined;
@@ -579,14 +598,19 @@ function npm(
   const versions = Object.fromEntries(entries);
   if (method === "GET" && version !== undefined)
     return versions[version] ? json(200, versions[version]) : missing();
-  if (method === "GET")
-    return state.npm?.[name]
+  if (method === "GET") {
+    const shown = entries.filter(
+      ([version]) => !state.stale?.[name]?.includes(version as string),
+    );
+    const hidden = shown.length === 0 && entries.length > 0;
+    return state.npm?.[name] && !hidden
       ? json(200, {
           name,
-          "dist-tags": { latest: entries.at(-1)?.[0] },
-          versions,
+          "dist-tags": { latest: shown.at(-1)?.[0] },
+          versions: Object.fromEntries(shown),
         })
       : missing();
+  }
   if (method === "PUT" && version === undefined) {
     if (!accepted) return json(401, { message: "Unauthorized" });
     const uploaded = (body as { versions: Versions }).versions;

@@ -8,10 +8,13 @@ import {
   type PublishedVersion,
   publishedVersions,
   readEntry,
+  unlistedLatest,
+  withVersion,
 } from "../core/registry.ts";
 import { parseStable, type Version } from "../core/semver.ts";
 import { printable } from "../core/text.ts";
 import { ExitCode, MergeshipError, remoteFailure } from "./errors.ts";
+import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
 import { checkRegistry } from "./registry-choice.ts";
 
@@ -47,18 +50,41 @@ export function openNamed(name: string, { registry, github }: Platform) {
     }
   }
 
+  /** One stable version, or undefined if the registry does not show it, or not yet. */
+  async function find(version: string): Promise<PublishedVersion | undefined> {
+    const entry = await ask((npm) => npm.version(name, version));
+    return entry && readEntry(parseStable(version) as Version, entry);
+  }
+
   return {
     name,
+    find,
 
-    /** One stable version, or undefined if the registry does not show it, or not yet. */
-    async find(version: string): Promise<PublishedVersion | undefined> {
-      const entry = await ask((npm) => npm.version(name, version));
-      return entry && readEntry(parseStable(version) as Version, entry);
-    },
-
-    /** The stable versions, highest first. */
-    async versions(): Promise<PublishedVersion[]> {
-      return publishedVersions(await ask((npm) => npm.document(name)));
+    /**
+     * The stable versions, highest first. A version that is not the latest one, and that was
+     * published in the last minutes, can be missing.
+     */
+    async versions(log: Log): Promise<PublishedVersion[]> {
+      const document = await ask((npm) => npm.document(name));
+      const listed = publishedVersions(document);
+      const answer = await ask((npm) => npm.distTags(name));
+      if (!("tags" in answer)) {
+        // Without a document, the package was never published.
+        if (document)
+          log.info(
+            `registry      gives no dist-tags (${answer.status}), so its list cannot be checked for newer versions`,
+          );
+        return listed;
+      }
+      const latest = unlistedLatest(listed, answer.tags);
+      if (!latest) return listed;
+      const added = await find(latest.join("."));
+      if (added) return withVersion(listed, added);
+      throw new MergeshipError({
+        exitCode: ExitCode.remote,
+        what: `The registry names ${latest.join(".")} as the latest version of ${name}, but does not show it.`,
+        next: "If it was published some minutes ago, wait and run again. If it was deleted, correct the dist-tag `latest`.",
+      });
     },
 
     /** The commit a version was built from, or undefined if the registry does not say. */

@@ -154,7 +154,10 @@ for (const [answer, exitCode] of [
 test("--dry-run works on any branch, and asks GitHub nothing", async () => {
   const env = { ...ON_GITHUB, GITHUB_REF: "refs/pull/7/merge" };
   expect((await plan(project(), env, "--dry-run")).stdout).toBe("1.0.0\n");
-  expect(server.requests.map(({ path }) => path)).toEqual(["/fixture"]);
+  expect(server.requests.map(({ path }) => path)).toEqual([
+    "/fixture",
+    "/-/package/fixture/dist-tags",
+  ]);
 });
 
 const WORKFLOW = ".github/workflows/release.yml";

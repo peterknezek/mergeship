@@ -69,9 +69,10 @@ test("checks, stamps, publishes and confirms, in this order", async () => {
     sha: made.head(),
   });
   const made_ = requests();
-  expect(made_.slice(0, 3)).toEqual([
+  expect(made_.slice(0, 4)).toEqual([
     `GET /${NAME}/${VERSION}`,
     `GET /${NAME}`,
+    `GET /-/package/${NAME}/dist-tags`,
     "GET /-/whoami",
   ]);
   expect(made_.slice(-2)).toEqual([`PUT /${NAME}`, `GET /${NAME}/${VERSION}`]);
@@ -122,6 +123,28 @@ test("row 14: an old pipeline is refused after a higher release", async () => {
   expect(stderr).toContain("2.0.0 is already released");
   // Not even the token is looked at.
   expect(requests()).not.toContain("GET /-/whoami");
+});
+
+test("row 14: also if the cached document does not show the higher release", async () => {
+  server.reset({
+    npm: { [NAME]: { "1.2.9": {}, "2.0.0": { gitHead: OTHER } } },
+    stale: { [NAME]: ["2.0.0"] },
+  });
+  const { exitCode, stderr } = await refused(project());
+  expect(exitCode).toBe(5);
+  expect(stderr).toContain("2.0.0 is already released");
+});
+
+test("a version that arrived but is not shown yet is not sent again", async () => {
+  const made = project();
+  server.reset({
+    npm: { [NAME]: { [VERSION]: { gitHead: made.head() } } },
+    stale: { [NAME]: [VERSION] },
+  });
+  server.fail(`GET /${NAME}/${VERSION}`, 404);
+  const { exitCode, stderr } = await refused(made);
+  expect(exitCode).toBe(4);
+  expect(stderr).toContain(`names ${VERSION} as the latest version`);
 });
 
 test("a lower or an unstable version does not make a plan out of date", async () => {
@@ -191,6 +214,7 @@ test("the ID token is asked for the registry it is sent to", async () => {
 for (const request of [
   `GET /${NAME}/${VERSION}`,
   `GET /${NAME}`,
+  `GET /-/package/${NAME}/dist-tags`,
   "GET /-/whoami",
 ]) {
   test(`row 6: the registry is down for ${request}`, async () => {

@@ -50,5 +50,5 @@ for (const [name, answer, message, tries] of [
 test("a registry that does not answer is asked again", async () => {
   server.fail(`GET /${PACKAGE}`, "timeout", { times: 1 });
   expect((await plan(released())).stdout).toBe("1.1.0\n");
-  expect(paths()).toHaveLength(2);
+  expect(paths().slice(0, 2)).toEqual([`/${PACKAGE}`, `/${PACKAGE}`]);
 }, 30_000);

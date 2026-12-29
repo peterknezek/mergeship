@@ -40,7 +40,7 @@ export async function findRelease(
 ): Promise<FoundRelease> {
   const tags = releaseTags(await git.tagsMergedInto(sha), prefix);
   const [tagged] = tags;
-  const versions = published ? await published.versions() : [];
+  const versions = published ? await published.versions(log) : [];
   const history =
     versions.length > 0 ? await git.history(sha) : new Set<string>();
   const known = { tags, versions, history };

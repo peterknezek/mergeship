@@ -90,7 +90,7 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   const already = await isPublished(published, release);
   if (already) log.info(`published     ${release.label}, already before`);
   else {
-    await checkNotOutdated(published, release);
+    await checkNotOutdated(published, release, log);
     await stampAndUpload(options, published, release);
   }
   setOutputs(
@@ -167,8 +167,9 @@ async function isPublished(
 async function checkNotOutdated(
   published: PublishedPackage,
   { label, version }: Release,
+  log: Log,
 ): Promise<void> {
-  const [highest] = await published.versions();
+  const [highest] = await published.versions(log);
   if (!highest) return;
   if (compare(highest.version, parseStable(version) as Version) <= 0) return;
   const higher = highest.version.join(".");

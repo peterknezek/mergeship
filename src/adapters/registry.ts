@@ -24,7 +24,10 @@ export function openRegistry({ url: base, token }: RegistryOptions) {
   }
 
   return {
-    /** The full document of a package, or undefined if it was never published. */
+    /**
+     * The full document of a package, or undefined if there is none. It can be some minutes old,
+     * so it can lack a new version.
+     */
     async document(name: string): Promise<object | undefined> {
       const path = escaped(name);
       const answer = await get(path);
@@ -32,9 +35,20 @@ export function openRegistry({ url: base, token }: RegistryOptions) {
     },
 
     /**
-     * The entry of one version, or undefined if there is none. Unlike the full document, it is
-     * not cached for minutes.
+     * The dist-tags, such as `latest`, which npm does not cache. Without an answer to use, this
+     * gives only the status, because not every registry has this endpoint.
      */
+    async distTags(
+      name: string,
+    ): Promise<{ tags: object } | { status: number }> {
+      const path = `-/package/${escaped(name)}/dist-tags`;
+      const answer = await get(path);
+      return answer.status === 200
+        ? { tags: found(path, answer) }
+        : { status: answer.status };
+    },
+
+    /** The entry of one version, or undefined if there is none. It can be some minutes old too. */
     async version(name: string, version: string): Promise<object | undefined> {
       const path = `${escaped(name)}/${version}`;
       const answer = await get(path);

@@ -131,7 +131,8 @@ async function tryOnce(
         limited: true,
         wait: askedWait(response.headers),
       };
-    if (status >= 500)
+    // 501 means that the server does not know the request, which no other try changes.
+    if (status >= 500 && status !== 501)
       return { reason: String(status), wait: askedWait(response.headers) };
     return { status, json: parse(text) };
   } catch (error) {

@@ -4,6 +4,8 @@ import {
   findLastRelease,
   type PublishedVersion,
   publishedVersions,
+  unlistedLatest,
+  withVersion,
 } from "../../src/core/registry.ts";
 import { lastRelease } from "../../src/core/version.ts";
 
@@ -24,6 +26,30 @@ test("only stable versions are listed, highest first", () => {
   expect(names(publishedVersions({ versions }))).toEqual([
     "1.10.0",
     "1.9.0",
+    "1.2.5",
+  ]);
+});
+
+const listed = publishedVersions({ versions: { "1.9.0": {}, "1.2.5": {} } });
+
+for (const [name, tags, version] of [
+  ["a new version", { latest: "1.10.0", next: "2.0.0" }, [1, 10, 0]],
+  ["a new version that is not the highest", { latest: "1.2.6" }, [1, 2, 6]],
+  ["a version that is listed", { latest: "1.2.5" }, undefined],
+  ["an unstable version", { latest: "2.0.0-rc.1" }, undefined],
+  ["nothing", { next: "2.0.0" }, undefined],
+  ["no text", { latest: ["2.0.0", "3.0.0"] }, undefined],
+] as const) {
+  test(`dist-tags that name ${name} as the latest`, () => {
+    expect(unlistedLatest(listed, tags)).toEqual(version as never);
+  });
+}
+
+test("a version is added in its place", () => {
+  const [added] = publishedVersions({ versions: { "1.2.6": {} } });
+  expect(names(withVersion(listed, added as PublishedVersion))).toEqual([
+    "1.9.0",
+    "1.2.6",
     "1.2.5",
   ]);
 });
