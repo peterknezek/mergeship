@@ -22,7 +22,7 @@ import { ExitCode, MergeshipError } from "./commands/errors.ts";
 import type { Log } from "./commands/log.ts";
 import { readPlatform } from "./commands/platform.ts";
 import { loadSettings, projectRoot } from "./commands/settings.ts";
-import { reason } from "./core/text.ts";
+import { printable, reason } from "./core/text.ts";
 
 async function main(args: string[], log: Log): Promise<Result> {
   if (args.includes("--quiet") && args.includes("--verbose"))
@@ -134,7 +134,11 @@ function report(error: unknown, output: Output): number {
     next: "This may be a bug in mergeship. Run again with --verbose and report the output.",
   });
   output.error(indent(message));
-  if (error instanceof Error && error.stack) output.debug(error.stack);
+  if (error instanceof Error && error.stack)
+    // No line starts with text from outside, because GitHub Actions could take it for a command.
+    output.debug(
+      error.stack.replace(/^.*$/gm, (line) => `stack | ${printable(line)}`),
+    );
   return exitCode;
 }
 

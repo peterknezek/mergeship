@@ -175,6 +175,8 @@ Only the last line goes to standard output, so a script can use it:
 VERSION=$(bun src/cli.ts plan --dry-run --quiet --cwd ../your-project)
 ```
 
+Start it in the folder of mergeship, as here, and not in one that you do not trust: Bun reads `.env` and `bunfig.toml` in the current folder ([why this matters](#command-line)).
+
 `VERSION` is empty if there is nothing to release. To see what a pull request would do, add its title:
 
 ```sh
@@ -224,7 +226,15 @@ env:
 
 Trusted publishing is for npm only. So [use a token](#publish-with-a-token), and remove `id-token: write` from the `publish` job.
 
-mergeship does not take the address from your project. If `.npmrc`, `bunfig.toml`, `pnpm-workspace.yaml` or `publishConfig` names another registry for the package, it stops with exit code 2. The registry must keep the `gitHead` field of a version, because it tells which commit the version was built from.
+mergeship does not take the address from your project. If `.npmrc`, `bunfig.toml`, `pnpm-workspace.yaml` or `publishConfig` names another registry for the package, it stops with exit code 2.
+
+If your project only installs through a mirror and publishes to npm, say so in `package.json`. This wins over a general registry in the other files, but not over one for the scope of the package:
+
+```json
+"publishConfig": { "registry": "https://registry.npmjs.org/" }
+```
+
+The registry must keep the `gitHead` field of a version, because it tells which commit the version was built from.
 
 ### Bun projects
 
@@ -424,6 +434,9 @@ An unknown key or a wrong value is an error. A flag wins over the file.
 ### Command line
 
 The actions only call the command line, so you can use it on other CI systems too.
+
+> [!NOTE]
+> `bunx mergeship` and running from source start Bun first. Bun reads `.env` and `bunfig.toml` in the current folder before mergeship starts, so a `preload` there **runs code of the project**, and `.env` can set variables such as `NPM_CONFIG_REGISTRY`. The binaries, which the actions use, ignore both files. In a job that can write to the repository, use a binary, or start it in an empty folder with `--cwd`.
 
 | Command | What it does |
 | --- | --- |

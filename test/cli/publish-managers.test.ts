@@ -82,6 +82,26 @@ for (const manager of MANAGERS) {
     });
   }
 
+  for (const name of [NAME, "cat"])
+    real(
+      `${manager} publishes ${name} past a mirror for installs`,
+      async () => {
+        const mirror = `${elsewhere.url}/`;
+        const made = project(
+          manager,
+          { name, publishConfig: { registry: `${server.url}/` } },
+          {
+            ".npmrc": `registry=${mirror}\n`,
+            "bunfig.toml": `[install]\nregistry = "${mirror}"\n`,
+          },
+        );
+        const { exitCode } = await publishAt(server, made, PLAIN);
+        expect(exitCode).toBe(0);
+        expect(uploads(server)).toHaveLength(1);
+        expect(elsewhere.requests).toEqual([]);
+      },
+    );
+
   real(`${manager} does not send a failed upload again`, async () => {
     server.fail(`PUT /${NAME}`, 503);
     const { exitCode, stderr } = await publishAt(server, project(manager));

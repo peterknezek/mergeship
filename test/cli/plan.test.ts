@@ -100,7 +100,8 @@ test("a damaged repository gives a full message, and a stack trace only with --v
   expect(result.stderr).toContain("not known whether anything was changed");
   expect(result.stderr).toContain("--verbose");
   expect(result.stderr).not.toContain("    at ");
-  expect(project.plan("--verbose").stderr).toContain("    at ");
+  // No line starts with its text, which GitHub Actions could take for a command.
+  expect(project.plan("--verbose").stderr).toMatch(/^stack \| {5}at /m);
 });
 
 test("no commits since the last release succeeds and says why", () => {

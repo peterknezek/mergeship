@@ -385,6 +385,22 @@ for (const [source, manifest, files] of [
   });
 }
 
+test("a mirror for installs is refused with the setting that helps", async () => {
+  const advice = `"publishConfig": { "registry": "${server.url}/" }`;
+  const mirror = { ".npmrc": `registry=${ELSEWHERE}\n` };
+  const general = await refused(project("npm", {}, mirror));
+  expect(general.exitCode).toBe(2);
+  expect(general.stderr).toContain(advice);
+  const helped = { publishConfig: { registry: `${server.url}/` } };
+  const { exitCode } = await publishAt(server, project("npm", helped, mirror));
+  expect(exitCode).toBe(0);
+
+  // It does not help against a setting for the scope.
+  const scoped = { ".npmrc": `@octo:registry=${ELSEWHERE}\n` };
+  const { stderr } = await publishAt(server, project("npm", {}, scoped));
+  expect(stderr).not.toContain("publishConfig");
+});
+
 test("settings that name the same registry are fine", async () => {
   const address = `${server.url}/`;
   const made = project(
