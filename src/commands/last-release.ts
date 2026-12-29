@@ -1,6 +1,10 @@
 import type { Git } from "../adapters/git.ts";
-import { findLastRelease, type PassedOver } from "../core/registry.ts";
-import { type LastRelease, lastRelease } from "../core/version.ts";
+import {
+  findLastRelease,
+  type PassedOver,
+  type PublishedVersion,
+} from "../core/registry.ts";
+import { type LastRelease, releaseTags } from "../core/version.ts";
 import type { Log } from "./log.ts";
 import type { PublishedPackage } from "./published.ts";
 
@@ -10,6 +14,12 @@ export interface FoundRelease {
   tagged: boolean;
   /** Higher versions on the registry that do not count, highest first. */
   passedOver: PassedOver[];
+  /** The release tags in this history, highest first. */
+  tags: LastRelease[];
+  /** The stable versions on the registry. Empty if publishing is disabled. */
+  versions: PublishedVersion[];
+  /** The planned SHA and all its ancestors. Empty if nothing is published. */
+  history: ReadonlySet<string>;
 }
 
 /** Finds the last release in the history of `sha`, from the tags and the registry. */
@@ -28,20 +38,25 @@ export async function findRelease(
     log: Log;
   },
 ): Promise<FoundRelease> {
-  const tagged = lastRelease(await git.tagsMergedInto(sha), prefix);
-  if (!published) return { last: tagged, tagged: true, passedOver: [] };
+  const tags = releaseTags(await git.tagsMergedInto(sha), prefix);
+  const [tagged] = tags;
+  const versions = published ? await published.versions() : [];
+  const history =
+    versions.length > 0 ? await git.history(sha) : new Set<string>();
+  const known = { tags, versions, history };
+  if (!published)
+    return { last: tagged, tagged: true, passedOver: [], ...known };
 
-  const versions = await published.versions();
   const { last, passedOver } = await findLastRelease({
     tagged,
     published: versions,
-    history: versions.length > 0 ? await git.history(sha) : new Set(),
+    history,
     prefix,
     sourceOf: published.sourceOf,
   });
   const unknown = passedOver.filter(({ source }) => source === undefined);
   if (unknown.length > 0) log.warn(ofUnknownOrigin(unknown, prefix));
-  return { last, tagged: last === tagged, passedOver };
+  return { last, tagged: last === tagged, passedOver, ...known };
 }
 
 function ofUnknownOrigin(unknown: PassedOver[], prefix: string): string {

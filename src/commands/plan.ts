@@ -3,18 +3,14 @@ import { bumpFor } from "../core/bump.ts";
 import { defaultNotes } from "../core/notes.ts";
 import { summary } from "../core/outputs.ts";
 import { compareUrl, planCommit, repositoryOf } from "../core/plan.ts";
-import {
-  type HealEntry,
-  type Plan,
-  type PlanCommit,
-  SCHEMA_VERSION,
-} from "../core/schema.ts";
+import { type Plan, type PlanCommit, SCHEMA_VERSION } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
 import { nextRelease } from "../core/version.ts";
 import { addSummary, setOutputs } from "./actions.ts";
 import { addPullRequests, type Changes, readChanges } from "./changes.ts";
 import { logDecision, whyNoRelease } from "./decision-log.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
+import { planHealing } from "./healing.ts";
 import { findRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
 import { openPlanDir } from "./plan-dir.ts";
@@ -106,7 +102,13 @@ export async function plan({
     bump,
     sha,
   };
-  const heal: HealEntry[] = [];
+  const heal = await planHealing(git, {
+    found,
+    settings,
+    github,
+    published,
+    log,
+  });
   const files = target && openPlanDir(planDir);
   if (files) {
     const link = linkTo(sha);
