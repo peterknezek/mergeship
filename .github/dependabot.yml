@@ -1,0 +1,24 @@
+# Updates the actions, which are pinned by commit SHA, and the tools for development. Security
+# updates come at once, everything else after a week, in which others may notice a bad version.
+#
+# Dependabot does not know `docker://`, so the image of actionlint in ci.yml is updated by hand.
+# So are the versions of Bun, npm and pnpm in the workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # The workflows, and the actions that this repository offers.
+    directories: ["/", "/action/*"]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      # One pull request, because the same action is used in several files.
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: ci }
+
+  - package-ecosystem: bun
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      tools: { patterns: ["*"] }
+    commit-message: { prefix: chore }

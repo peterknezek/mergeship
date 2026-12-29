@@ -47,6 +47,7 @@ download() {
 # Asks the GitHub API for $1 and saves the answer as $2. Fails with $3 if there is no such thing.
 ask_github() {
   local url="$api/repos/$ACTION_REPOSITORY/$1" status
+  # shellcheck disable=SC2153 # TOKEN comes from the action.
   status=$(download "$url" "$2" "$TOKEN") ||
     fail "GitHub cannot be reached at $url." 'Run the job again later.'
   case $status in
@@ -102,15 +103,16 @@ find_release() {
     fail "$ref is the commit $commit, which has more than one release tag." "$pin"
 }
 
-# Downloads the asset $1 of the release as the file $2.
+# Downloads the asset $1 of the GitHub release as the file $2.
 download_asset() {
   local url status
+  # shellcheck disable=SC2016 # $name is a variable of jq.
   url=$(json --arg name "$1" '.assets[] | select(.name == $name) | .browser_download_url' \
     "$work/release.json") ||
-    fail 'GitHub gave a release that cannot be read.' 'Run the job again later.'
+    fail "The GitHub release $tag cannot be read." 'Run the job again later.'
   [ -n "$url" ] ||
-    fail "The release $tag of $ACTION_REPOSITORY has no file $1." \
-      'If the release is only some minutes old, run the job again later.'
+    fail "The GitHub release $tag of $ACTION_REPOSITORY has no file $1." \
+      'If it is only some minutes old, run the job again later.'
   # Without the token: the files are public.
   status=$(download "$url" "$2") ||
     fail "$url cannot be downloaded." 'Run the job again later.'
