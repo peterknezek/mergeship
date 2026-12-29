@@ -33,6 +33,12 @@ export interface Commit {
   pulls?: Record<string, unknown>[];
 }
 
+export interface Comment {
+  id: number;
+  body: string;
+  user: { login: string };
+}
+
 export interface Repository {
   default_branch: string;
   /** Oldest first, on one line of history. */
@@ -44,6 +50,8 @@ export interface Repository {
   /** Annotated tag object to commit. */
   annotated?: Record<string, string>;
   releases?: GitHubRelease[];
+  /** Number of an issue or a pull request to its comments, oldest first. */
+  comments?: Record<string, Comment[]>;
 }
 
 /**
@@ -86,6 +94,8 @@ export interface State {
   trusted?: Trusted;
   /** `owner/repo` to repository. */
   github?: Record<string, Repository>;
+  /** Who the GitHub token belongs to. Without it, the token of GitHub Actions. */
+  viewer?: string;
   failures?: Failure[];
 }
 
@@ -194,8 +204,14 @@ export function startServer({
   };
 }
 
-function isWrite({ method }: Recorded): boolean {
+function isWrite({ method, path, body }: Recorded): boolean {
+  // GraphQL sends a question with POST too.
+  if (path === "/graphql") return !/^\s*(?:query\b|{)/.test(queryOf(body));
   return method !== "GET" && method !== "HEAD";
+}
+
+function queryOf(body: unknown): string {
+  return String(Object(body).query);
 }
 
 function parse(text: string): unknown {
@@ -236,6 +252,13 @@ function gitHub(
   origin: string,
   query: URLSearchParams,
 ): Response | undefined {
+  const { viewer = "github-actions[bot]" } = state;
+  if (method === "POST" && path === "/graphql") {
+    if (!token) return json(401, { message: "Requires authentication" });
+    return /^(?:query)?\s*{\s*viewer\s*{\s*login\s*}\s*}$/.test(queryOf(body))
+      ? json(200, { data: { viewer: { login: viewer } } })
+      : undefined;
+  }
   const [, name, rest = ""] =
     /^\/repos\/([^/]+\/[^/]+)(?:\/(.+))?$/.exec(path) ?? [];
   if (name === undefined) return undefined;
@@ -267,6 +290,14 @@ function gitHub(
     const found = commits(repository, rest, query);
     if (found) return found;
   }
+  const commented = comments(repository, {
+    method,
+    rest,
+    body,
+    query,
+    login: viewer,
+  });
+  if (commented) return commented;
   if (method === "GET" && tag !== undefined)
     return tags[tag] ? json(200, asRef(tag)) : missing();
   const [, object] = /^git\/tags\/(.+)$/.exec(rest) ?? [];
@@ -319,6 +350,45 @@ function gitHub(
       : missing();
   }
   return undefined;
+}
+
+/** Answers a request about the comments of a pull request, or nothing if it is not one. */
+function comments(
+  repository: Repository,
+  request: {
+    method: string;
+    rest: string;
+    body: unknown;
+    query: URLSearchParams;
+    login: string;
+  },
+): Response | undefined {
+  const { method, rest, query, login } = request;
+  repository.comments ??= {};
+  const all = Object.values(repository.comments).flat();
+  const { body } = Object(request.body);
+  const tooLong = json(422, { message: "Body is too long" });
+  const [, number] = /^issues\/(\d+)\/comments$/.exec(rest) ?? [];
+  if (number !== undefined && method === "GET") {
+    const size = Number(query.get("per_page") ?? 30);
+    const start = (Number(query.get("page") ?? 1) - 1) * size;
+    const found = repository.comments[number] ?? [];
+    return json(200, found.slice(start, start + size));
+  }
+  if (number !== undefined && method === "POST") {
+    if (body.length > 65_536) return tooLong;
+    const id = Math.max(0, ...all.map(({ id }) => id)) + 1;
+    const comment = { id, body, user: { login } };
+    repository.comments[number] ??= [];
+    repository.comments[number].push(comment);
+    return json(201, comment);
+  }
+  const [, id] = /^issues\/comments\/(\d+)$/.exec(rest) ?? [];
+  if (id === undefined || method !== "PATCH") return undefined;
+  const comment = all.find((comment) => String(comment.id) === id);
+  if (!comment) return missing();
+  if (body.length > 65_536) return tooLong;
+  return json(200, Object.assign(comment, { body }));
 }
 
 /** Answers a request about commits, or nothing if it is not one. */

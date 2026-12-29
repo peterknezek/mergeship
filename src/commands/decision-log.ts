@@ -53,9 +53,12 @@ function count(commits: number): string {
   return commits === 1 ? "1 commit" : `${commits} commits`;
 }
 
-/** Starts with the SHA, because a line must not start with text from a commit. */
+/**
+ * Starts with the SHA, because a line must not start with text from a commit. The commit that a
+ * squash merge will make has none yet.
+ */
 function describe(commit: ParsedCommit): string {
-  return `${commit.sha.slice(0, 7)} ${printable(commit.header)}`;
+  return `${commit.sha.slice(0, 7) || "PR title"} ${printable(commit.header)}`;
 }
 
 function warnAbout(commits: ParsedCommit[], are: string, log: Log): void {

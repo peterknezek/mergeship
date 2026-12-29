@@ -1,4 +1,4 @@
-import type { Git } from "../adapters/git.ts";
+import type { AuthoredCommit, Git } from "../adapters/git.ts";
 import { COMMITS_PER_PAGE, openGitHub } from "../adapters/github.ts";
 import { RequestFailed } from "../adapters/http.ts";
 import { parse } from "../core/commit.ts";
@@ -32,10 +32,12 @@ export interface Changes {
 
 /** Reads the commits of a release, or of what could become one. */
 export async function readChanges(git: Git, span: Span): Promise<Changes> {
-  const commits = (await git.commits(span)).map((commit) => ({
-    ...commit,
-    ...parse(commit),
-  }));
+  return changesOf(span, await git.commits(span));
+}
+
+/** `found` must be oldest first. */
+export function changesOf(span: Span, found: AuthoredCommit[]): Changes {
+  const commits = found.map((commit) => ({ ...commit, ...parse(commit) }));
   const range = classify(commits);
   const leftOut = new Set([...range.reverted, ...range.skipped]);
   const remaining = commits.filter((commit) => !leftOut.has(commit));

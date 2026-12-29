@@ -92,6 +92,22 @@ export function openGit(cwd: string) {
       return exitCode === 0 ? stdout.toString().trim() : undefined;
     },
 
+    /** The commit that a ref or an expression names, or undefined if there is none. */
+    async commitOf(name: string): Promise<string | undefined> {
+      const { stdout, exitCode } = await run([
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `${name}^{commit}`,
+      ]);
+      return exitCode === 0 ? stdout.toString().trim() : undefined;
+    },
+
+    async parents(sha: string): Promise<string[]> {
+      const line = await read(["rev-list", "--parents", "-n", "1", sha, "--"]);
+      return line.trim().split(" ").slice(1);
+    },
+
     async tagExists(name: string): Promise<boolean> {
       const { exitCode } = await run([
         "show-ref",
@@ -121,14 +137,14 @@ export function openGit(cwd: string) {
         });
     },
 
-    /** Commits reachable from `to` but not from `from`, oldest first. */
-    async commits({
-      from,
-      to,
-    }: {
-      from: string | undefined;
-      to: string;
-    }): Promise<AuthoredCommit[]> {
+    /**
+     * Commits reachable from `to` but not from `from`, oldest first. A rebase leaves out merge
+     * commits.
+     */
+    async commits(
+      { from, to }: { from: string | undefined; to: string },
+      method: "merge" | "rebase" = "merge",
+    ): Promise<AuthoredCommit[]> {
       const log = await read([
         // A user's log.showSignature setting would add lines to the output.
         "-c",
@@ -137,6 +153,7 @@ export function openGit(cwd: string) {
         "-z",
         "--topo-order",
         "--reverse",
+        ...(method === "rebase" ? ["--no-merges"] : []),
         "--encoding=UTF-8",
         "--format=%H%n%an%n%B",
         from ? `${from}..${to}` : to,

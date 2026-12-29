@@ -13,6 +13,8 @@ export interface NotesOptions {
   headings: Pick<Settings, `notes.groups.${keyof typeof GROUPS}`>;
   /** Missing for the first release. */
   compareUrl: string | undefined;
+  /** The longest notes, if they must be shorter than MAX_BYTES. */
+  maxBytes?: number;
 }
 
 /** In the order of the notes. */
@@ -30,7 +32,7 @@ const GROUPS = {
  */
 export function defaultNotes(
   commits: CreditedCommit[],
-  { headings, compareUrl }: NotesOptions,
+  { headings, compareUrl, maxBytes = MAX_BYTES }: NotesOptions,
 ): string {
   const byScope = commits.toSorted((a, b) => order(a.scope, b.scope));
   const names = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
@@ -38,7 +40,7 @@ export function defaultNotes(
 
   const blocks: string[] = [];
   // Room for the footer and for the line about what is left out.
-  let room = MAX_BYTES - bytes(footer.join("")) - 100;
+  let room = maxBytes - bytes(footer.join("")) - 100;
   let leftOut = 0;
   for (const name of names) {
     const heading = `## ${headings[`notes.groups.${name}`]}`;
@@ -69,7 +71,8 @@ function describe(
     scope && `**${asListItem(scope)}:**`,
     // Can be empty. A second space after the dash would move the start of the item.
     asListItem(subject),
-    `(${sha.slice(0, 7)})`,
+    // Missing for a commit that a merge has yet to make.
+    sha && `(${sha.slice(0, 7)})`,
     login && `by @${login}`,
   ]
     .filter(Boolean)
