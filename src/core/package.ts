@@ -3,6 +3,10 @@ import { printable } from "./text.ts";
 /** What npm allows, including the uppercase letters of old packages. */
 const NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i;
 
+export function isPackageName(text: string): boolean {
+  return NAME.test(text);
+}
+
 /** Reads the parsed content of a package.json that is to be published. */
 export function readPackage(
   content: unknown,
@@ -10,7 +14,7 @@ export function readPackage(
   const { name, private: isPrivate } = Object(content);
   if (typeof name !== "string" || name === "")
     return { problem: "has no `name`" };
-  if (!NAME.test(name))
+  if (!isPackageName(name))
     return {
       problem: `has the name "${printable(name)}", which is not a valid package name`,
     };

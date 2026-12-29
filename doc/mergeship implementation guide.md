@@ -449,6 +449,7 @@ export interface Plan {
   sha: string;                // planned SHA
   branch: string;             // "main"
   repository: string;         // "owner/repo"
+  package: string | null;     // name on the registry; null when publishing is disabled
   compare_url?: string;
   created_at: string;         // ISO 8601
   heal: HealEntry[];          // unfinalized releases, oldest first; empty when none
@@ -491,6 +492,7 @@ Example:
   "sha": "9f2c1ab4d6e8f0a1b2c3d4e5f60718293a4b5c6d",
   "branch": "main",
   "repository": "owner/mocks-to-msw",
+  "package": "mocks-to-msw",
   "compare_url": "https://github.com/owner/mocks-to-msw/compare/v1.2.4...9f2c1ab",
   "created_at": "2026-12-29T14:00:00Z",
   "heal": [],
@@ -1578,14 +1580,14 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 - [ ] **Bun 1.5 compile.** Mostly answered on 2026-12-29 (section 16): the trim flag is `--trim`, it and the ahead-of-time compiler are experimental, and only the fallback build can be cross-compiled. A standard GitHub-hosted runner exists for each target, free for public repositories: `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel` and `windows-latest` ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). GitHub [ends Intel macOS support in fall 2027](https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/); after that only the fallback can be built for `darwin-x64`, and nothing hosted can test it. Still open: build, run and measure the ahead-of-time binary on `darwin-x64` and `windows-x64`. Before milestone 5.
 - [ ] **Resolving the action ref to a release.** Partly answered: `github.action_ref` and `github.action_repository` hold the values for `owner/repo/path@ref`, and are empty for an action used by local path. Still to confirm: that two unauthenticated or token-authenticated API calls are enough to find the matching release. Before milestone 5.
 - [ ] **Attestation verification on runners.** Confirm that `gh attestation verify` is available on GitHub-hosted runners for all three operating systems. Before milestone 5.
-- [ ] **Tag creation with `GITHUB_TOKEN` under tag protection rules.** Confirm what the finalize job needs when the user’s repository protects `v*` tags. Before milestone 3.
+- [x] **Tag creation with `GITHUB_TOKEN` under tag protection rules.** Answered on 2026-12-29 from GitHub’s documentation, not tried on a real repository. Without protection, `contents: write` is enough. With a tag ruleset that has “Restrict creations”, only actors on its bypass list can create a matching tag ([rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)), so `GITHUB_TOKEN` cannot, unless its app is on that list. The list accepts roles, teams and GitHub Apps ([bypass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)). `GITHUB_TOKEN` is an installation token of GitHub’s own Actions app ([token](https://docs.github.com/en/actions/concepts/security/github_token)), but the documentation does not say whether that app can be added; the sandbox must show it. The documented way is an own GitHub App with `contents: write` on the bypass list, whose token is passed to finalize. It also keeps other workflows from creating release tags. A ruleset that only restricts updates and deletions does not affect finalize, because it never moves a tag.
 
 ### To decide
 
 - [ ] **Final name.** Check availability on GitHub and npm. `mergeship` is a placeholder and has not been checked. Milestone 0.
 - [ ] **Repository path of the actions.** `owner/name/action/plan@v1` as in this guide, or a root `action.yml` with a `command` input so the action can be listed in the Marketplace. Milestone 5.
 - [ ] **Placeholder version in `package.json`.** `0.0.0-development` as semantic-release projects use, or leave the field as it is. Milestone 2.
-- [ ] **Lightweight or annotated tags.** The Git refs API creates lightweight tags in one call; annotated tags need two calls and a tagger identity. Milestone 3.
+- [x] **Lightweight or annotated tags.** Decided on 2026-12-29: lightweight, as section 10 describes. The Git refs API creates them in one call; annotated tags need two calls and a tagger identity. An annotated tag that someone made by hand on the planned SHA is accepted.
 - [ ] **License.** MIT is assumed. Milestone 0.
 - [ ] **Minimum supported Bun version** for the npm package. Milestone 5.
 

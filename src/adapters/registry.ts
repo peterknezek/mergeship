@@ -31,6 +31,16 @@ export function openRegistry({ url: base, token }: RegistryOptions) {
       return answer.status === 404 ? undefined : found(path, answer);
     },
 
+    /**
+     * The entry of one version, or undefined if there is none. Unlike the full document, it is
+     * not cached for minutes.
+     */
+    async version(name: string, version: string): Promise<object | undefined> {
+      const path = `${escaped(name)}/${version}`;
+      const answer = await get(path);
+      return answer.status === 404 ? undefined : found(path, answer);
+    },
+
     /** Call it only for a version whose entry announces an attestation. */
     async attestations(name: string, version: string): Promise<Attestation[]> {
       const path = `-/npm/v1/attestations/${escaped(name)}@${version}`;

@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { parse } from "../../src/core/commit.ts";
-import { outputLines, summary } from "../../src/core/outputs.ts";
+import {
+  finalizeSummary,
+  healSummary,
+  outputLines,
+  summary,
+} from "../../src/core/outputs.ts";
 
 const SHA = "a".repeat(40);
 const commit = (header: string) => parse({ sha: SHA, message: header });
@@ -57,4 +62,16 @@ test("the summary lists at most 100 ignored commits", () => {
   const text = summary(DECIDED, { notes: NOTES, ignored });
   expect(text.match(/^- aaaaaaa Commit/gm)).toHaveLength(100);
   expect(text).toContain("- aaaaaaa Commit 99\n- and 50 more");
+});
+
+test("the summary of finalize links to the GitHub release", () => {
+  expect(finalizeSummary("v1.3.0", "https://x/v1.3.0")).toBe(
+    "# Released v1.3.0\n\n[GitHub release](<https://x/v1.3.0>)\n\n",
+  );
+});
+
+test("the summary of a healed release links to its GitHub release", () => {
+  expect(healSummary("v1.2.5", "https://x/v1.2.5")).toBe(
+    "# Healed v1.2.5\n\n[GitHub release](<https://x/v1.2.5>)\n\n",
+  );
 });

@@ -6,9 +6,10 @@ export const ExitCode = {
   usage: 2,
   preflight: 3,
   remote: 4,
+  invariant: 5,
 } as const;
 
-interface Problem {
+export interface Problem {
   exitCode: (typeof ExitCode)[keyof typeof ExitCode];
   /** What happened, with the concrete value. */
   what: string;
@@ -21,15 +22,13 @@ interface Problem {
 /** An expected failure. Always says what happened, what state was left and what to do next. */
 export class MergeshipError extends Error {
   readonly exitCode: number;
+  readonly problem: Problem;
 
-  constructor({
-    exitCode,
-    what,
-    state = "Nothing was changed.",
-    next,
-  }: Problem) {
+  constructor(problem: Problem) {
+    const { exitCode, what, state = "Nothing was changed.", next } = problem;
     super([what, state, next].join("\n"));
     this.exitCode = exitCode;
+    this.problem = problem;
   }
 }
 

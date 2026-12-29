@@ -21,6 +21,8 @@ export interface GitHubRelease {
   body: string;
   draft: boolean;
   html_url: string;
+  /** As it was last written. Without it, the release may be the latest one. */
+  make_latest?: string;
 }
 
 export interface Commit {
@@ -35,15 +37,23 @@ export interface Repository {
   default_branch: string;
   /** Oldest first, on one line of history. */
   commits?: Commit[];
-  /** Tag name to commit. */
+  /** Branch name to commit. Without it, the default branch is on the newest commit. */
+  branches?: Record<string, string>;
+  /** Tag name to commit, or to an annotated tag object. */
   tags?: Record<string, string>;
+  /** Annotated tag object to commit. */
+  annotated?: Record<string, string>;
   releases?: GitHubRelease[];
 }
 
-/** An HTTP status, an answer that never comes, or GitHub's answer when the limit is used up. */
+/**
+ * An HTTP status, an answer that never comes, GitHub's answer when the limit is used up, or a
+ * request that is carried out although its answer is a 502.
+ */
 export type Answer =
   | number
   | "timeout"
+  | "lost"
   | "rate limit"
   | { status: number; headers?: Record<string, string>; body?: unknown };
 
@@ -140,12 +150,13 @@ export function startServer({
       if (isWrite(recorded)) onWrite?.(recorded);
 
       const failure = takeFailure(`${method} ${path}`);
-      if (failure !== undefined) return answerWith(failure);
-      return (
+      if (failure !== undefined && failure !== "lost")
+        return answerWith(failure);
+      const answer =
         gitHub(state, recorded, origin, searchParams) ??
         npm(state, recorded) ??
-        json(501, { message: `The local server has no ${method} ${path}` })
-      );
+        json(501, { message: `The local server has no ${method} ${path}` });
+      return failure === "lost" ? answerWith(502) : answer;
     },
   });
 
@@ -187,7 +198,9 @@ function json(status: number, body: unknown, headers = {}): Response {
   return Response.json(body, { status, headers });
 }
 
-function answerWith(answer: Answer): Response | Promise<Response> {
+function answerWith(
+  answer: Exclude<Answer, "lost">,
+): Response | Promise<Response> {
   if (answer === "timeout") return new Promise(() => {});
   if (answer === "rate limit") {
     const reset = Math.floor(Date.now() / 1000) + 3600;
@@ -227,7 +240,10 @@ function gitHub(
   const [, id] = /^releases\/(\d+)$/.exec(rest) ?? [];
   const asRef = (tag: string) => ({
     ref: `refs/tags/${tag}`,
-    object: { type: "commit", sha: tags[tag] },
+    object: {
+      type: repository.annotated?.[tags[tag] ?? ""] ? "tag" : "commit",
+      sha: tags[tag],
+    },
   });
 
   if (method === "GET" && rest === "")
@@ -236,11 +252,16 @@ function gitHub(
       default_branch: repository.default_branch,
     });
   if (method === "GET") {
-    const found = commits(repository.commits ?? [], rest, query);
+    const found = commits(repository, rest, query);
     if (found) return found;
   }
   if (method === "GET" && tag !== undefined)
     return tags[tag] ? json(200, asRef(tag)) : missing();
+  const [, object] = /^git\/tags\/(.+)$/.exec(rest) ?? [];
+  if (method === "GET" && object !== undefined) {
+    const sha = repository.annotated?.[object];
+    return sha ? json(200, { object: { type: "commit", sha } }) : missing();
+  }
   if (method === "POST" && rest === "git/refs") {
     const { ref, sha } = body as { ref: string; sha: string };
     const created = ref.replace(/^refs\/tags\//, "");
@@ -250,6 +271,12 @@ function gitHub(
     return json(201, asRef(created));
   }
   if (method === "GET" && rest === "releases") return json(200, releases);
+  if (method === "GET" && rest === "releases/latest") {
+    const latest = releases.findLast(
+      ({ draft, make_latest }) => !draft && make_latest !== "false",
+    );
+    return latest ? json(200, latest) : missing();
+  }
   if (method === "GET" && released !== undefined) {
     const found = releases.find(
       ({ tag_name, draft }) => tag_name === released && !draft,
@@ -258,6 +285,10 @@ function gitHub(
   }
   if (method === "POST" && rest === "releases") {
     const fields = body as Partial<GitHubRelease> & { tag_name: string };
+    const taken = releases.some(
+      ({ tag_name, draft }) => tag_name === fields.tag_name && !draft,
+    );
+    if (taken) return json(422, { message: "Validation Failed" });
     const release: GitHubRelease = {
       name: fields.tag_name,
       body: "",
@@ -280,12 +311,15 @@ function gitHub(
 
 /** Answers a request about commits, or nothing if it is not one. */
 function commits(
-  all: Commit[],
+  { commits: all = [], branches = {}, default_branch }: Repository,
   rest: string,
   query: URLSearchParams,
 ): Response | undefined {
-  const upTo = (sha: string | null | undefined) =>
-    all.slice(0, all.findIndex((commit) => commit.sha === sha) + 1);
+  const heads = { [default_branch]: all.at(-1)?.sha, ...branches };
+  const upTo = (ref = "") => {
+    const sha = heads[ref] ?? ref;
+    return all.slice(0, all.findIndex((commit) => commit.sha === sha) + 1);
+  };
   const page = (list: Commit[]) => {
     const size = Number(query.get("per_page") ?? 30);
     const start = (Number(query.get("page") ?? 1) - 1) * size;
@@ -295,14 +329,16 @@ function commits(
   };
 
   if (rest === "commits") {
-    const list = upTo(query.get("sha")).reverse();
+    const list = upTo(query.get("sha") ?? "").reverse();
     return list.length > 0 ? json(200, page(list)) : missing();
   }
   const [, base, head] = /^compare\/(.+)\.\.\.(.+)$/.exec(rest) ?? [];
   if (base !== undefined) {
     const [before, after] = [upTo(base), upTo(head)];
+    const ahead = after.length - before.length;
+    const status = ahead > 0 ? "ahead" : ahead < 0 ? "behind" : "identical";
     return before.length > 0 && after.length > 0
-      ? json(200, { commits: page(after.slice(before.length)) })
+      ? json(200, { status, commits: page(after.slice(before.length)) })
       : missing();
   }
   const [, sha] = /^commits\/([^/]+)\/pulls$/.exec(rest) ?? [];

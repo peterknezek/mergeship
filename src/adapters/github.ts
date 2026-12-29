@@ -1,4 +1,10 @@
-import { getJson, RequestFailed } from "./http.ts";
+import {
+  type Answer,
+  getJson,
+  RequestFailed,
+  type Write,
+  writeJson,
+} from "./http.ts";
 
 export interface GitHubOptions {
   /** Without a slash at the end. */
@@ -8,12 +14,65 @@ export interface GitHubOptions {
   repository: string;
 }
 
+export type GitHub = ReturnType<typeof openGitHub>;
+
+export interface GitHubRelease {
+  id: number;
+  /** The page for people. */
+  url: string;
+  /** Empty without notes. */
+  body: string;
+}
+
+/** What is written to a GitHub release. */
+export interface ReleaseContent {
+  tag: string;
+  notes: string;
+  make_latest: string;
+}
+
 export const COMMITS_PER_PAGE = 100;
 
 const accept = "application/vnd.github+json";
 
 export function openGitHub({ url, token, repository }: GitHubOptions) {
   const base = `${url}/repos/${repository}`;
+
+  /** The object at this path, or undefined if there is none. */
+  async function find(path: string): Promise<object | undefined> {
+    const address = `${base}/${path}`;
+    const { status, json } = await getJson(address, { token, accept });
+    if (status === 404) return undefined;
+    if (status !== 200)
+      throw new RequestFailed(address, String(status), status);
+    return Object(json);
+  }
+
+  const send = <T>(
+    method: Write["method"],
+    path: string,
+    body: object,
+    look: () => Promise<T | undefined>,
+  ) => writeJson({ method, url: `${base}/${path}`, token, accept, body }, look);
+
+  /** The commit behind a tag, also if the tag is annotated. */
+  async function tagCommit(tag: string): Promise<string | undefined> {
+    const path = `git/ref/tags/${encodeURIComponent(tag)}`;
+    let { object } = Object(await find(path));
+    if (object === undefined) return undefined;
+    while (object?.type === "tag")
+      ({ object } = Object(await find(`git/tags/${object.sha}`)));
+    if (typeof object?.sha !== "string")
+      throw new RequestFailed(`${base}/${path}`, "the answer has no commit");
+    return object.sha;
+  }
+
+  /** The published GitHub release of a tag. A draft does not count. */
+  async function releaseOf(tag: string): Promise<GitHubRelease | undefined> {
+    const path = `releases/tags/${encodeURIComponent(tag)}`;
+    const found = await find(path);
+    return found && asRelease(`${base}/${path}`, found);
+  }
 
   async function list(path: string, field?: string): Promise<unknown[]> {
     const address = `${base}/${path}`;
@@ -46,6 +105,82 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
       return list(`commits/${sha}/pulls`);
     },
 
+    tagCommit,
+    releaseOf,
+
+    /** Whether a commit is the head of a branch or one of its ancestors. */
+    async isOnBranch(sha: string, branch: string): Promise<boolean> {
+      // A commit that shares no history with the branch, or is not there, is a 404.
+      const found = await find(
+        `compare/${sha}...${encodeURIComponent(branch)}?per_page=1`,
+      );
+      return ["ahead", "identical"].includes(Object(found).status);
+    },
+
+    /** Whether there is any GitHub release. Counts drafts, but only if the token may see them. */
+    async hasReleases(): Promise<boolean> {
+      return (await list("releases?per_page=1")).length > 0;
+    },
+
+    /** The tag of the GitHub release that is marked as the latest one. */
+    async latestTag(): Promise<string | undefined> {
+      const { tag_name: tag } = Object(await find("releases/latest"));
+      return typeof tag === "string" ? tag : undefined;
+    },
+
+    /** Creates a lightweight tag. Gives the commit that the tag is on now, which can be another. */
+    async createTag(tag: string, sha: string): Promise<string> {
+      const body = { ref: `refs/tags/${tag}`, sha };
+      const look = () => tagCommit(tag);
+      const answer = await send("POST", "git/refs", body, look);
+      if ("found" in answer) return answer.found;
+      if (answer.status === 201) return sha;
+      // Somebody else may have been faster.
+      const there = answer.status === 422 ? await look() : undefined;
+      if (there !== undefined) return there;
+      throw refused("POST", `${base}/git/refs`, answer);
+    },
+
+    /** Creates the GitHub release of a tag that exists. */
+    async createRelease(content: ReleaseContent): Promise<GitHubRelease> {
+      const { tag, notes, make_latest } = content;
+      // Without target_commitish. GitHub ignores it if the tag exists, but may ask for the
+      // permission to change workflows because of it, which GITHUB_TOKEN cannot have.
+      const body = {
+        tag_name: tag,
+        name: tag,
+        body: notes,
+        draft: false,
+        make_latest,
+      };
+      const look = () => releaseOf(tag);
+      const answer = await send("POST", "releases", body, look);
+      if ("found" in answer) return answer.found;
+      const url = `${base}/releases`;
+      if (answer.status === 201)
+        return asRelease(url, answer.json, { method: "POST", unclear: true });
+      const there = answer.status === 422 ? await look() : undefined;
+      if (there !== undefined) return there;
+      throw refused("POST", url, answer);
+    },
+
+    /** Gives notes to a GitHub release that has none. */
+    async addNotes(
+      release: GitHubRelease,
+      { tag, notes, make_latest }: ReleaseContent,
+    ): Promise<GitHubRelease> {
+      const path = `releases/${release.id}`;
+      const body = { body: notes, make_latest };
+      const answer = await send("PATCH", path, body, async () => {
+        const found = await releaseOf(tag);
+        return found?.body.trim() ? found : undefined;
+      });
+      if ("found" in answer) return answer.found;
+      if (answer.status !== 200)
+        throw refused("PATCH", `${base}/${path}`, answer);
+      return { ...release, body: notes };
+    },
+
     async defaultBranch(): Promise<string> {
       const { status, json } = await getJson(base, { token, accept });
       const { default_branch: branch } = Object(json);
@@ -54,4 +189,34 @@ export function openGitHub({ url, token, repository }: GitHubOptions) {
       return branch;
     },
   };
+}
+
+function asRelease(
+  address: string,
+  json: unknown,
+  details?: { method: string; unclear: boolean },
+): GitHubRelease {
+  const { id, html_url: url, body } = Object(json);
+  if (typeof id !== "number" || typeof url !== "string")
+    throw new RequestFailed(
+      address,
+      "the answer is not a GitHub release",
+      undefined,
+      details,
+    );
+  return { id, url, body: typeof body === "string" ? body : "" };
+}
+
+/** A final answer to a write that did not do it, with the reason that GitHub gives. */
+function refused(
+  method: Write["method"],
+  address: string,
+  { status, json }: Answer,
+): RequestFailed {
+  const { message } = Object(json);
+  const reason =
+    typeof message === "string"
+      ? `${status}, ${message.trim().replace(/\s+/g, " ").slice(0, 300)}`
+      : String(status);
+  return new RequestFailed(address, reason, status, { method });
 }
