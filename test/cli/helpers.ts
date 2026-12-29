@@ -77,6 +77,29 @@ export function mergeshipWith(
   };
 }
 
+/** Runs mergeship in a pseudo-terminal and returns everything it shows. */
+export async function mergeshipInTerminal(
+  env: Record<string, string>,
+  cwd: string,
+  ...args: string[]
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let shown = "";
+  const closed = Promise.withResolvers<void>();
+  const child = Bun.spawn([process.execPath, CLI, ...args], {
+    cwd,
+    env: { ...cleanEnv(), ...env },
+    terminal: {
+      data(_, chunk) {
+        shown += decoder.decode(chunk, { stream: true });
+      },
+      exit: () => closed.resolve(),
+    },
+  });
+  await Promise.all([child.exited, closed.promise]);
+  return shown;
+}
+
 /** Builds a real repository: `repo().commit("feat: a").tag("v1.0.0").commit("fix: b")`. */
 export function repo() {
   const path = tempFolder();
