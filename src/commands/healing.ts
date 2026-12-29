@@ -40,6 +40,12 @@ export async function planHealing(
   const { repository } = github;
   // Only a dry run gets this far without it.
   if (repository === undefined || found.tags.length === 0) return [];
+  if (github.token === undefined) {
+    const skipped = "Releases to heal are not looked for without GITHUB_TOKEN.";
+    if (found.tagged) log.info(skipped);
+    else log.warn(skipped);
+    return [];
+  }
 
   let healing: Healing;
   try {

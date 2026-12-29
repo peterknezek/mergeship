@@ -13,13 +13,22 @@ afterEach(() => expect(server.writes).toEqual([]));
 type Project = ReturnType<typeof repo>;
 
 const URL = `https://github.com/${REPOSITORY}`;
-const ENV = { GITHUB_REPOSITORY: REPOSITORY, GITHUB_REF: "refs/heads/main" };
+const ENV = {
+  GITHUB_REPOSITORY: REPOSITORY,
+  GITHUB_REF: "refs/heads/main",
+  GITHUB_TOKEN: TOKEN,
+};
 
 const plan = (
-  { path }: Project,
+  { path, git }: Project,
   env: Record<string, string> = {},
   ...flags: string[]
-) => mergeshipAt(server, path, ["plan", ...flags], { ...ENV, ...env });
+) => {
+  const github = server.state.github?.[REPOSITORY];
+  const shas = git("rev-list", "--reverse", "HEAD").split("\n");
+  if (github) github.commits ??= shas.map((sha) => ({ sha }));
+  return mergeshipAt(server, path, ["plan", ...flags], { ...ENV, ...env });
+};
 
 const planOf = ({ path }: Project): Plan =>
   JSON.parse(readFileSync(join(path, ".mergeship/plan.json"), "utf8"));
@@ -206,10 +215,24 @@ test("healed notes name the authors", async () => {
       { sha },
       ...rest.map((sha) => ({ sha, login: "octocat" })),
     ];
-  await plan(made, { GITHUB_TOKEN: TOKEN });
+  await plan(made);
   expect(planOf(made).heal[0]?.notes).toContain(
     `- b (${short(heal[0]?.sha ?? "")}) by @octocat\n`,
   );
+});
+
+test("without a token GitHub is not asked, with a warning if a tag is missing", async () => {
+  const { made } = unfinalized();
+  const env = { GITHUB_TOKEN: "" };
+  const tagged = await plan(made, env, "--branch", "main");
+  expect(tagged.stderr).toContain("GITHUB_TOKEN");
+  expect(tagged.stderr).not.toContain("warning:");
+  made.git("tag", "-d", "v1.2.0");
+  const { exitCode, stderr } = await plan(made, env, "--branch", "main");
+  expect(exitCode).toBe(0);
+  expect(stderr).toMatch(/warning: .*GITHUB_TOKEN/);
+  expect(planOf(made).heal).toEqual([]);
+  expect(server.requests.some(({ path }) => path.startsWith(API))).toBe(false);
 });
 
 test("a dry run without a known repository heals nothing", async () => {
