@@ -1138,6 +1138,8 @@ Global:
 | --- | --- | --- |
 | `GITHUB_TOKEN` | plan (read), draft, finalize | GitHub API |
 | `GITHUB_REPOSITORY`, `GITHUB_REF`, `GITHUB_SHA` | all | Detected in Actions; flags override them |
+| `GITHUB_API_URL` | all, and the installer | Address of the GitHub API. Set by Actions; overridden in tests |
+| `NPM_CONFIG_REGISTRY` | plan, publish, finalize | Address of the registry. Defaults to the public npm registry; overridden in tests |
 | `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` | all | Outputs and the job summary |
 | `NPM_TOKEN` or `NODE_AUTH_TOKEN` | plan preflight, publish | Registry token when not using trusted publishing |
 | `MERGESHIP_*` | the notes command | Set by mergeship for the command (section 8) |
@@ -1300,7 +1302,7 @@ mergeship is distributed three ways from one repository: compiled binaries on Gi
 ### Toolchain
 
 - TypeScript in strict mode, run and tested with Bun. The minimum Bun version is pinned in `package.json` (`engines`) and in CI.
-- Bun 1.5 added an ahead-of-time compiler (`bun compile`, long form `bun build --compile --aot`) and a `--trim` option that removes unused runtime APIs. Coverage of the release disagrees on whether it is stable or experimental, so the build keeps both paths.
+- Bun 1.5 added an ahead-of-time compiler (`bun compile`, long form `bun build --compile --aot`) and a `--trim` option that removes unused runtime APIs. Bun 1.5.0 marks both as experimental, so the build keeps both paths.
 
 ### Binaries
 
@@ -1314,11 +1316,25 @@ mergeship is distributed three ways from one repository: compiled binaries on Gi
 
 Build rules:
 
-1. Default build: ahead-of-time with trim, for the smallest and fastest-starting binary.
-2. Fallback build: `bun build --compile` without ahead-of-time compilation. A build flag switches the whole release to the fallback if the default shows a problem.
+1. Default build: ahead-of-time with trim, for the smallest binary. Bun cannot cross-compile ahead of time, so each target is built on a runner of its own platform.
+2. Fallback build: `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig`, without ahead-of-time compilation. A build flag switches the whole release to the fallback if the default shows a problem. The fallback can be cross-compiled from one runner.
+   - The two `--no-compile-autoload` flags are required. Without them the binary reads `.env` and `bunfig.toml` from the folder it runs in, and a `preload` entry in `bunfig.toml` runs project code inside mergeship.
+   - For either build, a test runs the binary in a folder with a `.env` and a `bunfig.toml` that has a `preload` entry, and checks that both are ignored.
 3. The full test suite runs against the compiled binary for each target before it is uploaded (section 17). A trimmed binary that calls a removed API throws at run time, and only tests against the binary catch that.
 4. Each binary is named `mergeship-<version>-<target>` (with `.exe` on Windows) and uploaded with a `checksums.txt` and a build attestation.
 5. Builds are reproducible as far as the toolchain allows: pinned Bun version, pinned dev dependencies, no timestamps embedded.
+
+Sizes measured with Bun 1.5.0 on 2026-12-29, for a small test program that uses the Bun features mergeship needs:
+
+| Target | Fallback | Ahead-of-time with trim |
+| --- | --- | --- |
+| `linux-x64` | 161 MB | 41 MB |
+| `linux-arm64` | 145 MB | 41 MB |
+| `darwin-arm64` | 140 MB | 37 MB |
+| `darwin-x64` | 151 MB | not measured |
+| `windows-x64` | 163 MB | not measured |
+
+Startup time was about the same for both builds on `darwin-arm64`. Building the same input twice there gave identical files.
 
 ### How the actions find and verify the binary
 
@@ -1330,6 +1346,8 @@ In `auto` mode nothing is committed at release time, so the repository at a tag 
 4. Verify the SHA-256.
 5. Verify the build attestation with the `gh` CLI, which proves the binary was built by the mergeship release workflow from that commit. If `gh` is not available (some self-hosted runners), log a warning and continue with the checksum only, unless `require-attestation: true` is set.
 6. Cache the verified binary in the runner tool cache for the rest of the job.
+
+The installer sends its GitHub API requests to `GITHUB_API_URL`, as the CLI does, and downloads assets from the addresses the API returns. This lets it be tested against the local fake server.
 
 The checksum protects against a corrupted download. The attestation protects against a replaced release asset. Both must pass on GitHub-hosted runners.
 
@@ -1351,7 +1369,7 @@ The checksum protects against a corrupted download. The attestation protects aga
 The release workflow of mergeship is the quick-start workflow plus a build matrix:
 
 1. `plan` on push to `main`.
-2. `build`: compile and test all five binaries from the planned SHA, upload them as workflow artifacts with attestations.
+2. `build`: compile and test all five binaries from the planned SHA, each on a runner of its own platform, and upload them as workflow artifacts with attestations.
 3. `publish`: publish the npm package under the planned version.
 4. `finalize`: create the tag and the release. A follow-up step uploads the binaries and `checksums.txt` as release assets.
 5. `move-major-tag`: point `v1` at the new tag.
@@ -1429,7 +1447,7 @@ test("finalize refuses when the version is not on the registry", async () => {
 
 - A helper builds a git repository in a temp directory from a short description: `repo().commit("feat: a").tag("v1.0.0").commit("fix: b")`.
 - Cases that need real git: tag ancestry across branches, shallow clones, merge commits, tags that are not semver, a repository with 5,000 commits (performance budget: plan under 2 seconds).
-- A local HTTP server stands in for the GitHub and npm APIs and can be told to fail: 401, 403, 404, 422, 500, timeouts, rate limit headers.
+- A local HTTP server stands in for the GitHub and npm APIs and can be told to fail: 401, 403, 404, 422, 500, timeouts, rate limit headers. It can also be started on its own and reached from a container, so that local action runs can use it.
 - The notes command is tested with real child processes: success, non-zero exit, timeout, no output file, oversized output, invalid UTF-8, a command that spawns children that must be killed.
 
 ### End-to-end tests
@@ -1443,8 +1461,20 @@ One sandbox repository and one throwaway scoped npm package. A scheduled workflo
 
 These run against the compiled, trimmed binary on Linux, macOS and Windows.
 
+### Running the actions locally
+
+[`act`](https://github.com/nektos/act) runs workflows in Docker on a developer's machine. It is an optional debugging aid for action inputs and outputs, job conditions, passing the plan between jobs, and the installer. A passing local run never counts as acceptance: `act` cannot show permissions, concurrency, protected tags, trusted publishing, re-running failed jobs, or Windows.
+
+- **Use the project's script, never plain `act`.** Without a token, `act` uses the developer's real one from the `gh` CLI. The script passes an empty `GITHUB_TOKEN` and sends all API calls to the local fake server.
+- **Run against a throwaway repository** with no remote and no credentials.
+- **Never run publish or finalize directly on the host.** The steps would have the developer's own logins.
+- The throwaway repository uses a variant of the release workflow, because `act` handles the planned SHA checkout and the newest artifact actions differently. The published workflow is not changed to suit `act`.
+
+Requirements, commands and sources are in [the research notes](../docs/research/running-github-actions-locally.md).
+
 ### What CI enforces
 
+- `actionlint` on every workflow and action file, on every pull request.
 - Type check, lint and format on every pull request.
 - Unit, command and integration tests on Linux, macOS and Windows.
 - Coverage threshold on `core`: 100% of lines and branches. Core is small and pure; anything untested there is an unreviewed rule.
@@ -1544,8 +1574,8 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 - [ ] **semantic-release and `[skip release]`.** Confirm that it honours the marker anywhere in the message, even on a breaking change, and how it treats a skipped revert, so that the differences below are stated correctly. Before milestone 1.
 - [ ] **semantic-release and type letter case.** Confirm that `Feat:` is not treated as `feat`. Before milestone 1.
 - [ ] **GitHub release body limit.** Find the exact maximum length and set `notes.max_bytes` below it. Before milestone 7.
-- [ ] **Bun 1.5 compile.** Confirm cross-compilation targets, the exact trim flag, and whether the ahead-of-time compiler is marked stable. Measure the binary size per target. Before milestone 5.
-- [ ] **Resolving the action ref to a release.** Confirm which context values a composite action can use to learn its own ref and repository, and that two unauthenticated or token-authenticated API calls are enough to find the matching release. Before milestone 5.
+- [ ] **Bun 1.5 compile.** Mostly answered on 2026-12-29 (section 16): the trim flag is `--trim`, it and the ahead-of-time compiler are experimental, and only the fallback build can be cross-compiled. Still open: build, run and measure the ahead-of-time binary on `darwin-x64` and `windows-x64`, and confirm that a GitHub-hosted runner exists for each target. Before milestone 5.
+- [ ] **Resolving the action ref to a release.** Partly answered: `github.action_ref` and `github.action_repository` hold the values for `owner/repo/path@ref`, and are empty for an action used by local path. Still to confirm: that two unauthenticated or token-authenticated API calls are enough to find the matching release. Before milestone 5.
 - [ ] **Attestation verification on runners.** Confirm that `gh attestation verify` is available on GitHub-hosted runners for all three operating systems. Before milestone 5.
 - [ ] **Tag creation with `GITHUB_TOKEN` under tag protection rules.** Confirm what the finalize job needs when the user’s repository protects `v*` tags. Before milestone 3.
 
