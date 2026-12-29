@@ -16,7 +16,6 @@
 
 For the maintainer:
 
-- **A `Reapply "…"` of a revert that was already released** gives no release, because it counts only when its body names a revert in the range. The restored change ships unannounced until the next release.
 - **`Revert "feat: a"` does not match `feat: a (#42)`.** Headers must be equal, as section 5 says. Without a SHA, such a revert gives a patch and the reverted commit still counts.
 - **A breaking change footer on a `Revert "…"` commit counts.** The guide ignores footers only on non-conventional commits, and a revert is not ignored.
 - Breaking footers on non-conventional commits, in lowercase or in squash bullets still follow the guide. That decision is open, see ticket 02.

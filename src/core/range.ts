@@ -34,7 +34,7 @@ function revertPairs(commits: ParsedCommit[]): Set<ParsedCommit> {
   const headers = commits.map(({ header }) => withoutSkipMarker(header));
   const paired = new Set<ParsedCommit>();
   for (const [index, commit] of [...commits.entries()].reverse()) {
-    if (!(commit.revert || commit.reapplies) || paired.has(commit)) continue;
+    if (!commit.revert || paired.has(commit)) continue;
     const target = commits.findLast(
       (earlier, i) =>
         i < index &&
@@ -47,12 +47,10 @@ function revertPairs(commits: ParsedCommit[]): Set<ParsedCommit> {
 }
 
 function isRevertOf(
-  { type, revert, reapplies }: ParsedCommit,
+  { type, revert }: ParsedCommit,
   earlier: ParsedCommit,
   earlierHeader: string,
 ): boolean {
-  if (reapplies)
-    return earlier.revert !== undefined && earlier.sha.startsWith(reapplies);
   if (revert?.sha) return earlier.sha.startsWith(revert.sha);
   return (
     earlierHeader === revert?.header ||

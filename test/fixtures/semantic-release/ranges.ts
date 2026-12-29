@@ -26,8 +26,7 @@ const REVERT_HEADER = "a revert is matched by header when it names no SHA";
 const REVERT_NUMBER =
   "the pull request number GitHub adds to a revert is disregarded";
 const REVERT_SCOPE = "every commit of type `revert` is a revert";
-const REAPPLY =
-  "`Reapply` is a revert when its body names the SHA of a revert in the range";
+const REAPPLY = "`Reapply` is a revert of a revert";
 const FOOTER_HYPHEN = "`BREAKING-CHANGE:` is a breaking change footer";
 const FOOTER_EXACT =
   "a breaking change footer is uppercase and starts its line";

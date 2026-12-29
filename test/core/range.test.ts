@@ -127,16 +127,27 @@ for (const [name, messages, left] of pairs) {
 }
 
 for (const [name, reapply] of [
-  ["names no SHA", 'Reapply "feat: a"'],
-  ["names a commit outside the range", `Reapply "feat: a"${reverts(9)}`],
-  ["names a commit that is not a revert", `Reapply "feat: a"${reverts(0)}`],
+  ["names a released revert", `Reapply "feat: a"${reverts(9)}`],
+  ["names no SHA", 'Reapply "feat: a" (#44)'],
 ] as const) {
-  test(`Reapply is not a revert when it ${name}`, () => {
-    const { counted, ignored } = classified(["feat: a", reapply]);
-    expect(counted.map((commit) => commit.sha)).toEqual([sha(0)]);
-    expect(ignored.map((commit) => commit.sha)).toEqual([sha(1)]);
+  test(`Reapply ships a change again when it ${name}`, () => {
+    const { counted } = classified(["docs: b", reapply]);
+    expect(counted.map(({ header }) => header)).toEqual([
+      "docs: b",
+      reapply.split("\n")[0] as string,
+    ]);
+    expect(bumpFor(counted)).toBe("patch");
   });
 }
+
+test("Reapply without a SHA restores the original by header", () => {
+  const { counted } = classified([
+    "feat: a",
+    'Revert "feat: a"',
+    'Reapply "feat: a"',
+  ]);
+  expect(counted.map(({ header }) => header)).toEqual(["feat: a"]);
+});
 
 test("every commit is in one group", () => {
   const { counted, reverted, skipped, ignored } = classified([

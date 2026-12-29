@@ -1268,7 +1268,7 @@
     },
     {
       "name": "feat, revert, and the Reapply that newer git writes",
-      "why": "`Reapply` is a revert when its body names the SHA of a revert in the range",
+      "why": "`Reapply` is a revert of a revert",
       "last": "1.2.3",
       "commits": [
         {

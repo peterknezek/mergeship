@@ -4,8 +4,8 @@ const HEADER =
   /^(?<type>[a-z]+)(?:\((?<scope>[^()\r\n]+)\))?(?<bang>!)?: (?<subject>[^\n]+)$/;
 /** The number after the quotes is the one GitHub gives the revert itself. */
 const REVERT_HEADER = /^Revert "(?<header>[^\n]+)"(?: \(#\d+\))?$/;
-/** What git writes for a revert of a revert. */
-const REAPPLY_HEADER = /^Reapply "[^\n]+"(?: \(#\d+\))?$/;
+/** Newer git writes `Reapply "x"` where it used to write `Revert "Revert "x""`. */
+const REAPPLY_HEADER = /^Reapply (?<quoted>"[^\n]+")(?: \(#\d+\))?$/;
 const REVERTED_SHA = /This reverts commit ([0-9a-f]{7,64})\./;
 const PULL_REQUEST = / \(#(\d+)\)$/;
 const SKIP_MARKER = / ?\[(?:skip release|release skip)\]/gi;
@@ -22,9 +22,6 @@ export function parse({ sha, message }: RawCommit): ParsedCommit {
   const notes = groups || revert ? breakingNotes(body) : [];
   const breakingNote = notes.filter(Boolean).join("\n\n");
   const breaking = groups?.bang !== undefined || notes.length > 0;
-  const reapplies = REAPPLY_HEADER.test(withoutSkipMarker(header))
-    ? REVERTED_SHA.exec(body)?.[1]
-    : undefined;
   const pr = PULL_REQUEST.exec(withoutSkipMarker(header))?.[1];
   return {
     sha,
@@ -36,7 +33,6 @@ export function parse({ sha, message }: RawCommit): ParsedCommit {
     breaking,
     ...(breakingNote && { breakingNote }),
     ...(revert && { revert }),
-    ...(reapplies && { reapplies }),
     skip: hasSkipMarker(header) && !breaking,
     ...(pr !== undefined && { pr: Number(pr) }),
   };
@@ -64,13 +60,21 @@ function revertOf(
   groups: Record<string, string | undefined> | undefined,
   body: string,
 ): ParsedCommit["revert"] {
-  const reverted =
-    groups?.type === "revert"
-      ? withoutSkipMarker(groups.subject as string)
-      : REVERT_HEADER.exec(withoutSkipMarker(header))?.groups?.header;
+  const reverted = revertedHeader(withoutSkipMarker(header), groups);
   if (reverted === undefined) return undefined;
   const sha = REVERTED_SHA.exec(body)?.[1];
   return { ...(sha && { sha }), header: reverted };
+}
+
+function revertedHeader(
+  header: string,
+  groups: Record<string, string | undefined> | undefined,
+): string | undefined {
+  if (groups?.type === "revert")
+    return withoutSkipMarker(groups.subject as string);
+  const reapplied = REAPPLY_HEADER.exec(header)?.groups?.quoted;
+  if (reapplied) return `Revert ${reapplied}`;
+  return REVERT_HEADER.exec(header)?.groups?.header;
 }
 
 /** The text of every breaking change footer, each up to the next blank line. */
