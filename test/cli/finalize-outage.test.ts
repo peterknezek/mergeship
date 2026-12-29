@@ -91,12 +91,16 @@ slow("a write that GitHub limits is sent again", published(), async (s) => {
 });
 
 slow("GitHub is down before the tag", published(), async (s) => {
-  s.fail(TAG, 503);
-  const { exitCode, stderr } = await finalizeAt(s, planned());
+  s.fail(TAG, 503, { times: 3 });
+  const folder = planned();
+  const { exitCode, stderr } = await finalizeAt(s, folder);
   expect(exitCode).toBe(4);
   expect(stderr).toContain("503");
   expect(stderr).toContain("Nothing was changed.");
   expect(s.state.github?.["octo/cat"]?.tags).toEqual({});
+
+  expect((await finalizeAt(s, folder)).exitCode).toBe(0);
+  expect(s.writes.slice(-2)).toEqual([CREATE_TAG, CREATE_RELEASE]);
 });
 
 slow(
