@@ -144,7 +144,7 @@ Copy [`examples/preview.yml`](examples/preview.yml) to `.github/workflows/previe
 - The last release comes from the release tags and from npm. The `version` in `package.json` is ignored, and mergeship commits nothing.
 - **Leave a commit out:** put `[skip release]` in its first line. Its change still ships with the next release. A breaking change cannot be left out.
 - **Reverts:** a commit and its revert cancel each other out if neither has been released. A revert of a released commit gives a patch.
-- **Reverts by hand:** GitHub's revert button and `git revert` write what mergeship needs. If you write the message yourself, quote the whole first line with its number, as in `Revert "feat: add search (#42)"`, or add the line `This reverts commit <sha>.` Without the number, `Revert "feat: add search"` does not match, and both commits count.
+- **How a revert finds its commit:** GitHub's revert button and `git revert` write what mergeship needs. If you write the message yourself, quote the first line, as in `Revert "feat: add search"`. The pull request number at its end can be left out. If several commits have the same first line, the newest one counts, unless you add the line `This reverts commit <sha>.` or `Reverts #42`.
 
 ## Try it on your computer
 

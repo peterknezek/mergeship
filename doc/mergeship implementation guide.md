@@ -239,9 +239,10 @@ A commit is a revert if its type is `revert` or its header matches this pattern:
 ```
 
 - Any skip marker, and the space before it, is removed before matching, both from this header and from the headers it is compared with.
-- The optional number covers GitHub's revert button. Squash merging its pull request gives a header such as `Revert "feat: add glob support (#42)" (#43)`, where `#43` is the revert's own PR and the quoted header keeps the original number.
+- The optional number covers GitHub's revert button. It quotes the title of the pull request, which has no number, so squash merging gives a header such as `Revert "feat: add glob support" (#43)` for `feat: add glob support (#42)`. `#43` is the revert's own PR. `git revert` quotes the whole header with the original number.
 - The quoted header is recorded. For type `revert`, the subject is recorded instead.
-- If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button names the pull request instead of a SHA, so the header is often the only match available.
+- If the body contains `This reverts commit <sha>.`, the SHA is recorded. GitHub's revert button writes `Reverts owner/repo#42` on a line of its own instead. That number is recorded too. The owner and the repository are ignored.
+- How a revert finds its commit is in [section 6](#reverts-inside-the-range).
 - Newer git versions write `Reapply "…"` for a revert of a revert. It is read as `Revert "Revert "…""`, so it follows the same rules.
 
 ### Skip marker
@@ -262,6 +263,7 @@ A commit whose header contains `[skip release]` or `[release skip]` (any letter 
 | `perf: cache resolved mocks` | type `perf` |
 | `docs: fix typo` | type `docs`, no release |
 | `Revert "feat: add glob support"` | revert |
+| `Revert "feat: add glob support" (#43)` | revert of `feat: add glob support` with any number, pr 43 |
 | `Revert "feat: add glob support (#42)" (#43)` | revert of `feat: add glob support (#42)`, pr 43 |
 | `fix: b [skip release]` | type `fix`, skipped |
 | `feat!: drop v1 [skip release]` | type `feat`, breaking, not skipped; warning |
@@ -315,7 +317,11 @@ The release bump is the highest bump of all commits in the range: major over min
 
 ### Reverts inside the range
 
-If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by SHA from `This reverts commit <sha>.`, and by exact header text when the SHA is missing.
+If a revert and the commit it reverts are both in the range, both are removed before the bump is computed and neither appears in the notes. The match is by the best clue that the revert gives:
+
+1. The SHA from `This reverts commit <sha>.` alone, if there is one.
+2. Otherwise the header. An exact match is preferred. Without one, the number at the end of the original header is left out of the comparison.
+3. If the body names a pull request (`Reverts #42`), a commit with that number in its header is preferred, and one with another number never matches. The header must match too.
 
 - Go through the reverts from newest to oldest, and pair each one with the newest earlier commit that matches and is not already paired. A revert of a revert then cancels the first revert and leaves the original commit in place.
 - Remove revert pairs before skipped commits. A revert marked `[skip release]` must still cancel the commit it reverts, or the notes would announce a change that is no longer there.

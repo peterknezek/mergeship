@@ -7,6 +7,8 @@ const REVERT_HEADER = /^Revert "(?<header>[^\n]+)"(?: \(#\d+\))?$/;
 /** Newer git writes `Reapply "x"` where it used to write `Revert "Revert "x""`. */
 const REAPPLY_HEADER = /^Reapply (?<quoted>"[^\n]+")(?: \(#\d+\))?$/;
 const REVERTED_SHA = /This reverts commit ([0-9a-f]{7,64})\./;
+/** GitHub's revert button writes it on a line of its own. */
+const REVERTED_PULL_REQUEST = /^Reverts (?:[\w.-]+\/[\w.-]+)?#(\d+)[ \t]*\r?$/m;
 const PULL_REQUEST = / \(#(\d+)\)$/;
 const SKIP_MARKER = / ?\[(?:skip release|release skip)\]/gi;
 const BREAKING_FOOTER = /(?:^|\n)BREAKING[ -]CHANGE:([\s\S]*)/;
@@ -63,7 +65,12 @@ function revertOf(
   const reverted = revertedHeader(withoutSkipMarker(header), groups);
   if (reverted === undefined) return undefined;
   const sha = REVERTED_SHA.exec(body)?.[1];
-  return { ...(sha && { sha }), header: reverted };
+  const pr = REVERTED_PULL_REQUEST.exec(body)?.[1];
+  return {
+    ...(sha && { sha }),
+    ...(pr && { pr: Number(pr) }),
+    header: reverted,
+  };
 }
 
 function revertedHeader(

@@ -16,6 +16,6 @@
 
 For the maintainer:
 
-- **`Revert "feat: a"` does not match `feat: a (#42)`.** Headers must be equal, as section 5 says. Without a SHA, such a revert gives a patch and the reverted commit still counts.
+- **`Revert "feat: a"` matches `feat: a (#42)`.** This is what GitHub's button writes, such as in vercel/next.js: `Revert "Process Turbopack rule-selected JS and TS modules like .js and .ts files" (#103096)` with the body `Reverts vercel/next.js#102024`. An exact header goes first, and the number in the body chooses between commits with the same title. Until the code review, headers had to be equal, so such a revert gave a patch and the reverted commit still counted.
 - **A breaking change footer on a `Revert "…"` commit counts.** The guide ignores footers only on non-conventional commits, and a revert is not ignored.
 - Breaking footers on non-conventional commits, in lowercase or in squash bullets still follow the guide. That decision is open, see ticket 02.
