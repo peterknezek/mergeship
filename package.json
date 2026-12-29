@@ -1,0 +1,24 @@
+{
+  "name": "mergeship",
+  "version": "0.0.0-development",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mergeship": "src/cli.ts"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "check": "biome ci --error-on-warnings .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/core",
+    "test": "bun test",
+    "test:core": "bun test test/core --coverage"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

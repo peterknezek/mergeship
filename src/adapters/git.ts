@@ -1,0 +1,103 @@
+import { $ } from "bun";
+import type { RawCommit } from "../core/schema.ts";
+import type { Tag } from "../core/version.ts";
+
+export type Checkout =
+  | { state: "ready"; headSha: string }
+  | { state: "shallow" }
+  | { state: "empty" }
+  | { state: "unreadable"; reason: string };
+
+export function openGit(cwd: string) {
+  const run = (args: string[]) => $`git ${args}`.cwd(cwd).quiet().nothrow();
+
+  async function read(args: string[]): Promise<string> {
+    const { stdout, stderr, exitCode } = await run(args);
+    if (exitCode !== 0)
+      throw new Error(
+        `git failed with exit code ${exitCode}: ${stderr}`.trim(),
+      );
+    return stdout.toString();
+  }
+
+  return {
+    async checkout(): Promise<Checkout> {
+      const shallow = await run(["rev-parse", "--is-shallow-repository"]);
+      if (shallow.exitCode !== 0) {
+        return {
+          state: "unreadable",
+          reason: shallow.stderr.toString().trim(),
+        };
+      }
+      if (shallow.stdout.toString().trim() === "true")
+        return { state: "shallow" };
+      const head = await run([
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "HEAD^{commit}",
+      ]);
+      if (head.exitCode !== 0) return { state: "empty" };
+      return { state: "ready", headSha: head.stdout.toString().trim() };
+    },
+
+    async tagExists(name: string): Promise<boolean> {
+      const { exitCode } = await run([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        `refs/tags/${name}`,
+      ]);
+      return exitCode === 0;
+    },
+
+    /** Tags whose commit is `sha` or one of its ancestors. */
+    async tagsMergedInto(sha: string): Promise<Tag[]> {
+      // For an annotated tag, *objectname is the commit behind the tag object.
+      const format = "%(refname:strip=2)%00%(objectname)%00%(*objectname)";
+      const lines = await read([
+        "for-each-ref",
+        `--merged=${sha}`,
+        `--format=${format}`,
+        "refs/tags",
+      ]);
+      return lines
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => {
+          const [name = "", object = "", commit] = line.split("\0");
+          return { name, sha: commit || object };
+        });
+    },
+
+    /** Commits reachable from `to` but not from `from`, oldest first. */
+    async commits({
+      from,
+      to,
+    }: {
+      from: string | undefined;
+      to: string;
+    }): Promise<RawCommit[]> {
+      const log = await read([
+        // A user's log.showSignature setting would add lines to the output.
+        "-c",
+        "log.showSignature=false",
+        "log",
+        "-z",
+        "--topo-order",
+        "--reverse",
+        "--encoding=UTF-8",
+        "--format=%H%n%B",
+        from ? `${from}..${to}` : to,
+        "--",
+      ]);
+      return log
+        .split("\0")
+        .filter(Boolean)
+        .map((entry) => {
+          const end = entry.indexOf("\n");
+          return { sha: entry.slice(0, end), message: entry.slice(end + 1) };
+        });
+    },
+  };
+}
