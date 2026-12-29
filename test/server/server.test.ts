@@ -157,3 +157,35 @@ test("runs on its own, with its state from a file, and prints every write", asyn
     rmSync(folder, { recursive: true });
   }
 });
+
+test("tags are listed with their commits, and anyone can download an asset", async () => {
+  const release = {
+    id: 1,
+    tag_name: "v1.0.0",
+    name: "v1.0.0",
+    body: "",
+    draft: false,
+    html_url: "",
+    assets: { "a.txt": "content" },
+  };
+  server.reset({
+    github: {
+      "octo/cat": {
+        default_branch: "main",
+        tags: { v1: "object", "v1.0.0": SHA },
+        annotated: { object: SHA },
+        releases: [release],
+      },
+    },
+  });
+  const tags = await send("GET", "/repos/octo/cat/tags?per_page=1&page=1");
+  expect(await tags.json()).toEqual([{ name: "v1", commit: { sha: SHA } }]);
+  const byTag = "/repos/octo/cat/releases/tags/v1.0.0";
+  const { assets } = await (await send("GET", byTag)).json();
+  expect(assets).toHaveLength(1);
+  expect(assets[0].name).toBe("a.txt");
+  const file = await fetch(assets[0].browser_download_url);
+  expect(await file.text()).toBe("content");
+  const url = `${server.url}/octo/cat/releases/download/v1.0.0/b.txt`;
+  expect((await fetch(url)).status).toBe(404);
+});
