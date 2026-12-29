@@ -2,6 +2,7 @@ import {
   appendFileSync,
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
@@ -31,6 +32,22 @@ export function readText(path: string): string {
 /** Does nothing if there is no such file. */
 export function removeFile(path: string): void {
   rmSync(path, { force: true });
+}
+
+export function fileExists(path: string): boolean {
+  return existsSync(path);
+}
+
+/** Runs `use` with a new empty folder, and removes the folder afterwards. */
+export async function withTempFolder<T>(
+  use: (folder: string) => Promise<T>,
+): Promise<T> {
+  const folder = createTempFolder();
+  try {
+    return await use(folder);
+  } finally {
+    removeFolder(folder);
+  }
 }
 
 /** The start of a file, or undefined if there is no such file or it is a folder, pipe or device. */

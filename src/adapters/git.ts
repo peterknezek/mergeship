@@ -54,6 +54,13 @@ export function openGit(cwd: string) {
       return { state: "ready", headSha: head.stdout.toString().trim() };
     },
 
+    /** The commit that is checked out, also in a shallow clone. Undefined if there is none. */
+    async head(): Promise<string | undefined> {
+      const args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"];
+      const { stdout, exitCode } = await run(args);
+      return exitCode === 0 ? stdout.toString().trim() : undefined;
+    },
+
     /** The commit and all its ancestors. */
     async history(sha: string): Promise<Set<string>> {
       return new Set((await read(["rev-list", sha, "--"])).split("\n"));

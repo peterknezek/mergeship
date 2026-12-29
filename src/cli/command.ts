@@ -43,7 +43,14 @@ interface Definition<F extends Flags> {
   usage: string;
   summary: string;
   flags: F;
-  run(context: Context, flags: FlagValues<F>): Promise<Result>;
+  /** What the one argument is called in an error. A command without it takes no argument. */
+  argument?: string;
+  /** `argument` is empty for a command that takes none. */
+  run(
+    context: Context,
+    flags: FlagValues<F>,
+    argument: string,
+  ): Promise<Result>;
 }
 
 export type Command = Definition<Flags>;

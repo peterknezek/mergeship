@@ -13,12 +13,18 @@ import { parseStable, type Version } from "../core/semver.ts";
 import { printable } from "../core/text.ts";
 import { ExitCode, MergeshipError, remoteFailure } from "./errors.ts";
 import type { Platform } from "./platform.ts";
+import { checkRegistry } from "./registry-choice.ts";
 
 export type PublishedPackage = ReturnType<typeof openPackage>;
 
-/** The package in `root`, as the registry knows it. Refuses one that cannot be published. */
+/**
+ * The package in `root`, as the registry knows it. Refuses one that cannot be published, and one
+ * whose own settings name another registry.
+ */
 export function openPackage(root: string, platform: Platform) {
-  return openNamed(packageName(root), platform);
+  const manifest = loadManifest(root);
+  checkRegistry(root, manifest, platform);
+  return openNamed(manifest.name, platform);
 }
 
 /** A package as the registry knows it, for a command that has no checkout. */
@@ -75,6 +81,17 @@ export function openNamed(name: string, { registry, github }: Platform) {
       if (registry.token === undefined) return;
       if (!(await ask((npm) => npm.acceptsToken()))) throw tokenRejected(401);
     },
+
+    /** Refuses a workflow that the registry does not trust to publish this package. */
+    async checkTrust(idToken: string): Promise<void> {
+      const { refused } = await ask((npm) => npm.trusts(name, idToken));
+      if (refused === undefined) return;
+      throw new MergeshipError({
+        exitCode: ExitCode.preflight,
+        what: `The registry does not trust this workflow to publish ${name} (${printable(refused)}).`,
+        next: "Check on npm that this repository and workflow file are a trusted publisher of the package, then run the job again. Only a package that exists can have one, so publish its first version with a token.",
+      });
+    },
   };
 }
 
@@ -86,7 +103,14 @@ function tokenRejected(status: number): MergeshipError {
   });
 }
 
-function packageName(root: string): string {
+export interface Manifest {
+  name: string;
+  /** Everything in package.json, unchecked. */
+  content: unknown;
+}
+
+/** Reads package.json. Refuses one that cannot be published. */
+export function loadManifest(root: string): Manifest {
   const path = join(root, "package.json");
   const refuse = (what: string) =>
     new MergeshipError({
@@ -106,7 +130,7 @@ function packageName(root: string): string {
     case "ready": {
       const read = readPackage(file.content);
       if ("problem" in read) throw refuse(`${path} ${read.problem}.`);
-      return read.name;
+      return { name: read.name, content: file.content };
     }
   }
 }

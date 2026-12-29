@@ -20,9 +20,9 @@ export function commandHelp({ usage, summary, flags }: Command): string {
     `Usage: mergeship ${usage}`,
     "",
     `${summary}.`,
-    "",
-    "Flags:",
-    ...flagRows(flags),
+    ...(Object.keys(flags).length > 0
+      ? ["", "Flags:", ...flagRows(flags)]
+      : []),
     "",
     "Flags for every command:",
     ...flagRows(GLOBAL_FLAGS),

@@ -57,7 +57,7 @@ export interface Write {
   url: string;
   token: string | undefined;
   accept: string;
-  body: object;
+  body?: object;
 }
 
 /**
@@ -70,10 +70,10 @@ export async function writeJson<T>(
 ): Promise<Answer | { found: T }> {
   const headers = {
     accept,
-    "content-type": "application/json",
+    ...(body && { "content-type": "application/json" }),
     ...(token !== undefined && { authorization: `Bearer ${token}` }),
   };
-  const init = { method, headers, body: JSON.stringify(body) };
+  const init = { method, headers, ...(body && { body: JSON.stringify(body) }) };
   for (let tries = 0; ; tries++) {
     const attempt = await tryOnce(url, init);
     if ("status" in attempt) return attempt;

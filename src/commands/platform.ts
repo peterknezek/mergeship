@@ -11,6 +11,10 @@ export interface Platform {
     url: string;
     token: string | undefined;
   };
+  /** Where a job in GitHub Actions gets an ID token, if it has the permission `id-token: write`. */
+  idTokens: { url: string; token: string } | undefined;
+  /** Reads any other variable, for a file that names one. */
+  variable(name: string): string | undefined;
   github: {
     apiUrl: string;
     serverUrl: string;
@@ -50,6 +54,9 @@ export function readPlatform(
     return value.replace(/\/+$/, "");
   }
 
+  const idTokenUrl = "ACTIONS_ID_TOKEN_REQUEST_URL";
+  const idTokenToken = read("ACTIONS_ID_TOKEN_REQUEST_TOKEN");
+
   const repository = read("GITHUB_REPOSITORY");
   if (repository !== undefined && !isRepository(repository))
     throw refuse("GITHUB_REPOSITORY", "like owner/repo");
@@ -60,6 +67,11 @@ export function readPlatform(
       url: address("NPM_CONFIG_REGISTRY", "https://registry.npmjs.org"),
       token: read("NPM_TOKEN") ?? read("NODE_AUTH_TOKEN"),
     },
+    idTokens:
+      read(idTokenUrl) !== undefined && idTokenToken !== undefined
+        ? { url: address(idTokenUrl, ""), token: idTokenToken }
+        : undefined,
+    variable: (name) => env[name],
     github: {
       apiUrl: address("GITHUB_API_URL", "https://api.github.com"),
       serverUrl: withoutLogin(

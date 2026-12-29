@@ -16,9 +16,9 @@ const TOKEN_VARIABLES = [
   "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
 ];
 
-/** Tokens of GitHub and npm, for one that did not come from a known variable. */
+/** Tokens of GitHub and npm, and ID tokens, which package managers print in some errors. */
 const TOKEN_SHAPES =
-  /\b(?:gh[a-z]_[\w.-]{20,}|github_pat_\w{20,}|npm_[a-zA-Z0-9]{20,})/g;
+  /\b(?:gh[a-z]_[\w.-]{20,}|github_pat_\w{20,}|npm_[a-zA-Z0-9]{20,}|eyJ[\w-]+\.eyJ[\w-]+\.[\w-]*)/g;
 
 /** No real token is shorter. Masking a value like "1" would spoil versions. */
 const SHORTEST_TOKEN = 8;
