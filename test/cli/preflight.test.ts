@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServer } from "../server/server.ts";
-import { mergeshipAt, repo } from "./helpers.ts";
+import { mergeshipAt, repo, tempFolder } from "./helpers.ts";
 
 // The checks that --dry-run skips.
 
@@ -48,6 +48,48 @@ test("the release branch is the default branch on GitHub", async () => {
   );
   expect(wrong.stderr).toContain("Nothing was changed.");
 });
+
+/** The file in which GitHub Actions describes the event that started the job. */
+const eventFile = (content: string) => {
+  const file = join(tempFolder(), "event.json");
+  writeFileSync(file, content);
+  return file;
+};
+const event = (branch: unknown, name = "octo/cat") =>
+  eventFile(
+    JSON.stringify({ repository: { full_name: name, default_branch: branch } }),
+  );
+const askedForBranch = () =>
+  server.requests.some(({ path }) => path === "/repos/octo/cat");
+
+test("in GitHub Actions the event names the default branch, so an outage of GitHub does not matter", async () => {
+  server.fail("GET /repos/octo/cat", 500);
+  const env = { ...ON_GITHUB, GITHUB_EVENT_PATH: event("trunk") };
+  expect((await plan(project(), env)).exitCode).toBe(0);
+  const wrong = await plan(project(), {
+    ...env,
+    GITHUB_REF: "refs/heads/main",
+  });
+  expect(wrong.exitCode).toBe(3);
+  expect(wrong.stderr).toContain("not the release branch trunk");
+  const configured = await plan(project('branch = "next"'), env);
+  expect(configured.stderr).toContain("not the release branch next");
+  expect(askedForBranch()).toBe(false);
+});
+
+for (const [what, file] of [
+  ["has no repository", eventFile("{}")],
+  ["is of another repository", event("main", "octo/dog")],
+  ["has a branch that is no text", event(["main"])],
+  ["is not valid", eventFile("{")],
+  ["is missing", "no-such-file"],
+] as const) {
+  test(`asks GitHub for the default branch if the event ${what}`, async () => {
+    const env = { ...ON_GITHUB, GITHUB_EVENT_PATH: file };
+    expect((await plan(project(), env)).exitCode).toBe(0);
+    expect(askedForBranch()).toBe(true);
+  });
+}
 
 test("--branch wins over the config file, and both over GitHub", async () => {
   const path = project('branch = "next"');
