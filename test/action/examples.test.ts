@@ -154,13 +154,16 @@ test("a pull request gets one comment with its preview", async () => {
   expect(runner.artifacts.size).toBe(0);
 });
 
-test("the guide shows the examples as they are", () => {
+test("the guide and the README show the examples as they are", () => {
   const read = (path: string) =>
-    readFileSync(join(import.meta.dir, "../..", path), "utf8");
+    readFileSync(join(import.meta.dir, "../..", path), "utf8").replaceAll(
+      "\r\n",
+      "\n",
+    );
   const guide = read("doc/mergeship implementation guide.md");
+  const shown = (name: string) =>
+    `\`\`\`yaml\n${read(`examples/${name}.yml`)}\`\`\``;
   for (const name of ["release", "preview"])
-    expect(
-      guide.includes(`\`\`\`yaml
-${read(`examples/${name}.yml`)}\`\`\``),
-    ).toBe(true);
+    expect(guide.includes(shown(name))).toBe(true);
+  expect(read("README.md").includes(shown("release"))).toBe(true);
 });
