@@ -333,7 +333,7 @@ Example: `feat: add glob support` followed by its revert, plus `fix: typo in err
 A release exists once it is published, so the last release may not have a tag yet.
 
 1. List all tags. Keep those that start with the tag prefix (default `v`), whose remainder is a valid semver version without pre-release or build parts, and whose commit is an ancestor of the planned SHA.
-2. Unless publishing is disabled, list the versions on the registry. Keep stable versions whose `gitHead` is an ancestor of the planned SHA.
+2. Unless publishing is disabled, list the versions on the registry. Keep stable versions whose `gitHead` is an ancestor of the planned SHA. The list can be some minutes old, so add the version that the dist-tag `latest` names if it is missing ([research](../docs/research/npm-publish-metadata.md#caches)).
 3. Pick the highest version from both lists by semver order, not by date.
 
 A tag counts even if its version is not on the registry. mergeship never creates such a tag, but a project that migrates may have one, and semantic-release would count from it too.
