@@ -1,5 +1,24 @@
 import { plan } from "../commands/plan.ts";
-import { defineCommand } from "./command.ts";
+import {
+  MERGE_METHODS,
+  type MergeMethod,
+  preview,
+} from "../commands/preview.ts";
+import { defineCommand, type FlagValues, usageError } from "./command.ts";
+
+const PREVIEW_FLAGS = {
+  "merge-method": {
+    type: "string",
+    placeholder: "method",
+    description:
+      "Preview a pull request merged by squash, merge or rebase (default: squash)",
+  },
+  "pr-title": {
+    type: "string",
+    placeholder: "title",
+    description: "Preview a pull request: the title that a squash merge uses",
+  },
+} as const;
 
 export const planCommand = defineCommand({
   name: "plan",
@@ -35,10 +54,35 @@ export const planCommand = defineCommand({
       description: "Longest run of that command, up to 30m (default: 5m)",
       setting: "notes.timeout",
     },
+    ...PREVIEW_FLAGS,
   },
   async run(context, flags) {
     const dryRun = flags["dry-run"] ?? false;
-    const decision = await plan({ ...context, dryRun });
+    const pull = pullRequest(flags, dryRun);
+    const decision = pull
+      ? await preview({ ...context, ...pull })
+      : await plan({ ...context, dryRun });
     return { text: decision.version, json: decision };
   },
 });
+
+/** The pull request to preview, if a flag asks for one. */
+function pullRequest(
+  flags: FlagValues<typeof PREVIEW_FLAGS>,
+  dryRun: boolean,
+): { method: MergeMethod; title: string } | undefined {
+  const { "merge-method": named, "pr-title": title = "" } = flags;
+  if (named === undefined && flags["pr-title"] === undefined) return undefined;
+  if (!dryRun)
+    throw usageError(
+      "--merge-method and --pr-title only preview a pull request, so they need --dry-run.",
+    );
+  const method = MERGE_METHODS.find((method) => method === (named ?? "squash"));
+  if (method === undefined)
+    throw usageError("--merge-method must be squash, merge or rebase.");
+  if (method === "squash" && title.trim() === "")
+    throw usageError(
+      "--pr-title is missing. A squash merge makes the title the commit.",
+    );
+  return { method, title };
+}

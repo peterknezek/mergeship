@@ -107,6 +107,30 @@ test("a request it does not know is not mistaken for a missing thing", async () 
   expect((await send("GET", "/repos/octo/cat/issues")).status).toBe(501);
 });
 
+test("a pull request has comments, and GraphQL tells who writes them", async () => {
+  server.reset({ github: { "octo/cat": { default_branch: "main" } } });
+  const headers = { authorization: "Bearer x" };
+  const post = (path: string, body: object) =>
+    fetch(server.url + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  const asked = await post("/graphql", { query: "{ viewer { login } }" });
+  expect(await asked.json()).toEqual({
+    data: { viewer: { login: "github-actions[bot]" } },
+  });
+  expect(server.writes).toEqual([]);
+
+  const comments = "/repos/octo/cat/issues/7/comments";
+  expect((await post(comments, { body: "a" })).status).toBe(201);
+  expect((await post(comments, { body: "a".repeat(70_000) })).status).toBe(422);
+  expect(await (await send("GET", comments)).json()).toEqual([
+    { id: 1, body: "a", user: { login: "github-actions[bot]" } },
+  ]);
+  expect(server.writes).toHaveLength(2);
+});
+
 test("runs on its own, with its state from a file, and prints every write", async () => {
   const folder = mkdtempSync(join(tmpdir(), "mergeship-server-"));
   const file = join(folder, "state.json");
