@@ -48,7 +48,7 @@ Merging releases nothing: `release.yml` starts only by hand, and plan refuses wh
 
 ### Decisions
 
-- **A job of its own attests**, not each build job as in section 16. So no job that runs project code, except publish, can get an ID token, and npm trusts every ID token of this workflow file. The installer accepts it the same.
+- **A job of its own attests**, not each build job. Section 16 of the guide says so too. So no job that runs project code, except publish, can get an ID token, and npm trusts every ID token of this workflow file. The installer accepts it the same.
 - **No job installs the dev dependencies.** Building and testing need only Bun. Type check and lint are left to CI.
 - **Finalize runs our source with write access** until the workflow uses the actions. It installs nothing. The upload is a separate job without a checkout.
 - **`major-tag.yml` is called by the release workflow**, because GitHub starts no workflow for a release that `GITHUB_TOKEN` made. It looks up the highest release that has binaries, and leaves older major tags alone.
@@ -56,4 +56,4 @@ Merging releases nothing: `release.yml` starts only by hand, and plan refuses wh
 
 ### Known limit
 
-`bunx mergeship` runs in Bun, which reads `.env` and `bunfig.toml` of the project before mergeship starts, so a `preload` there runs. The binaries ignore both. The two isolation tests are skipped for the bundle. The documentation should name this (20).
+`bunx mergeship` runs in Bun, which reads `.env` and `bunfig.toml` of the project before mergeship starts, so a `preload` there runs. The binaries ignore both. The two isolation tests are skipped for the bundle. The README and `SECURITY.md` say so.

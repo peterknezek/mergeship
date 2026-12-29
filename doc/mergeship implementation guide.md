@@ -1416,7 +1416,7 @@ The installer sends its GitHub API requests to `GITHUB_API_URL`, as the CLI does
 
 If it succeeds, GitHub’s signature shows that a run of that workflow, for that commit, attested exactly this file. It does not show that the source is harmless, that the workflow attested the right file, or that the tag still points where it did when the release was made. All values except the commit are constants or come from `uses:`, and the repository must be written there with the same capital letters as on GitHub.
 
-So the release workflow of mergeship **must** be `.github/workflows/release.yml`, run on `main` for the commit it releases, attest every binary itself (not in a reusable workflow), and use GitHub’s runners. Otherwise no released binary is accepted.
+So the release workflow of mergeship **must** be `.github/workflows/release.yml`, run on `main` for the commit it releases, attest every binary itself (in a job of its own, but not in a reusable workflow), and use GitHub’s runners. Otherwise no released binary is accepted.
 
 The checksum protects against a corrupted download. The attestation protects against a replaced release asset. Both must pass on GitHub-hosted runners: without `gh`, for example in a container, the job stops there. On a self-hosted runner without `gh`, the installer warns and continues with the checksum only, unless `require-attestation: true` is set.
 
@@ -1438,7 +1438,7 @@ The checksum protects against a corrupted download. The attestation protects aga
 The release workflow of mergeship is the quick-start workflow plus a build matrix:
 
 1. `plan` on push to `main`.
-2. `build`: compile and test all five binaries from the planned SHA, each on a runner of its own platform, and upload them as workflow artifacts with attestations.
+2. `build`: compile and test all five binaries from the planned SHA, each on a runner of its own platform, and upload them as workflow artifacts. Then a separate job without a checkout attests all of them. An attestation needs `id-token: write`, and npm trusts every ID token of this workflow file. So no job that runs project code, except publish, may have that permission. The installer accepts the attestation the same, because it checks the workflow file and not the job.
 3. `publish`: publish the npm package under the planned version.
 4. `finalize`: create the tag and the release. A follow-up step uploads the binaries and `checksums.txt` as release assets.
 5. `move-major-tag`: point `v1` at the new tag.
