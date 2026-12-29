@@ -1569,10 +1569,10 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 
 - [ ] **Trusted publishing support per package manager.** Does `bun publish` support npm’s OIDC trusted publishing and provenance, or must the publish command call `npm publish`? Affects section 9. Before milestone 4.
 - [ ] **`gitHead` on the registry.** Does the npm registry store and return `gitHead` for a version when it is set in `package.json`, for every package manager’s publish command? Finding the last release, healing and the publish confirmation depend on it. If not, use the provenance attestation’s source commit instead. Before milestone 2, because plan already needs it.
-- [ ] **semantic-release and `!`.** This guide treats `feat!:` as breaking, following Conventional Commits 1.0. Confirm whether semantic-release’s default preset does the same; if it does not, document it as a deliberate superset. Before milestone 1.
-- [ ] **semantic-release and reverts.** Confirm that a revert outside the range is a patch release and that a revert pair inside the range is dropped, as section 6 states. Before milestone 1.
-- [ ] **semantic-release and `[skip release]`.** Confirm that it honours the marker anywhere in the message, even on a breaking change, and how it treats a skipped revert, so that the differences below are stated correctly. Before milestone 1.
-- [ ] **semantic-release and type letter case.** Confirm that `Feat:` is not treated as `feat`. Before milestone 1.
+- [x] **semantic-release and `!`.** Answered on 2026-12-29 by running semantic-release 26.0.3 (`test/fixtures/semantic-release/`), as are the next three. Its default preset does not know `!`: `feat!: a` is not conventional to it and gives no release at all, unless the body has a `BREAKING CHANGE:` footer. Treating `!` as breaking is a deliberate superset.
+- [x] **semantic-release and reverts.** Both hold only if the revert’s body has `This reverts commit <sha>.` and, for a pair, its header quotes the original exactly. Without the SHA, as with GitHub’s revert button, semantic-release ignores the revert: outside the range it gives no release, and inside the range the reverted commit still counts. A revert of a revert restores the original commit. A `Reapply "…"` commit, which newer git versions write for a revert of a revert, does not.
+- [x] **semantic-release and `[skip release]`.** Confirmed: it honours the marker anywhere in the message, even on a breaking change. Skipped commits are removed before reverts are paired, so the commit reverted by a skipped revert still counts.
+- [x] **semantic-release and type letter case.** Confirmed for `Feat:` and `Fix:`, which give no release. Fully uppercase `FEAT:` and `FIX:` do count, as minor and patch.
 - [ ] **GitHub release body limit.** Find the exact maximum length and set `notes.max_bytes` below it. Before milestone 7.
 - [ ] **Bun 1.5 compile.** Mostly answered on 2026-12-29 (section 16): the trim flag is `--trim`, it and the ahead-of-time compiler are experimental, and only the fallback build can be cross-compiled. A standard GitHub-hosted runner exists for each target, free for public repositories: `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel` and `windows-latest` ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). GitHub [ends Intel macOS support in fall 2027](https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/); after that only the fallback can be built for `darwin-x64`, and nothing hosted can test it. Still open: build, run and measure the ahead-of-time binary on `darwin-x64` and `windows-x64`. Before milestone 5.
 - [ ] **Resolving the action ref to a release.** Partly answered: `github.action_ref` and `github.action_repository` hold the values for `owner/repo/path@ref`, and are empty for an action used by local path. Still to confirm: that two unauthenticated or token-authenticated API calls are enough to find the matching release. Before milestone 5.
@@ -1596,9 +1596,18 @@ These are intended and go into the migration guide.
 | --- | --- | --- |
 | Order | Tag, then publish | Publish, then tag |
 | Last release | The highest matching tag | The highest published version from this history, tagged or not |
-| `[skip release]` on a breaking change | Skipped (to be confirmed) | Ignored with a warning; the release is major |
-| `[skip release]` in the commit body | Honoured (to be confirmed) | Ignored; only the header counts |
-| `[skip release]` on a revert in the range | The reverted commit still counts (to be confirmed) | The pair still cancels out |
+| `[skip release]` on a breaking change | Skipped | Ignored with a warning; the release is major |
+| `[skip release]` in the commit body | Honoured | Ignored; only the header counts |
+| `[skip release]` on a revert in the range | The reverted commit still counts | The pair still cancels out |
+| `!` before the colon | Not recognised; the commit gives no release | Breaking; the release is major |
+| `BREAKING-CHANGE:` footer | Not recognised | Breaking; the release is major |
+| Breaking change footer in lowercase, or as a `* ` bullet | Breaking | Ignored; the footer is uppercase and starts its line |
+| `BREAKING CHANGE:` footer on a non-conventional commit | Breaking | Ignored with the commit |
+| Revert that names no SHA, such as from GitHub’s revert button | Ignored; the reverted commit still counts | Matched by header; a patch if the commit is outside the range |
+| Revert with a SHA whose header has GitHub’s added number | Not paired; the reverted commit still counts | The pair cancels out |
+| Revert by type with a scope, such as `revert(api): …` | Ignored | A revert like any other |
+| `FEAT:` and `FIX:` | Minor and patch | Not conventional |
+| Scope that is empty or contains parentheses | Accepted | Not conventional |
 | Build | Runs inside the release process through plugins | Separate job owned by the user |
 | Notes customisation | Plugin configuration | Any command that writes a file |
 | Changelog file and release commit | Available through plugins | Not in `auto` mode |
