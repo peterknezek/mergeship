@@ -82,6 +82,8 @@ const TABLES = ["publish", "notes", "notes.groups"];
 
 export type SettingKey = keyof typeof RULES;
 
+export const SETTING_KEYS = Object.keys(RULES) as SettingKey[];
+
 type Values = {
   [K in SettingKey]: (typeof RULES)[K] extends Rule<infer T> ? T : never;
 };
@@ -190,7 +192,7 @@ function closestKey(unknown: string): string {
       distance(unknown, known),
       distance(lastPart(unknown), lastPart(known)) + 1,
     );
-  return [...Object.keys(RULES), ...TABLES].reduce((closest, known) =>
+  return [...SETTING_KEYS, ...TABLES].reduce((closest, known) =>
     distanceTo(known) < distanceTo(closest) ? known : closest,
   );
 }
