@@ -1,11 +1,18 @@
 import {
   appendFileSync,
+  closeSync,
+  constants,
+  fstatSync,
   mkdirSync,
+  mkdtempSync,
+  openSync,
   readFileSync,
+  readSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 /** Creates the folder of the file too. */
 export function writeText(path: string, text: string): void {
@@ -24,4 +31,40 @@ export function readText(path: string): string {
 /** Does nothing if there is no such file. */
 export function removeFile(path: string): void {
   rmSync(path, { force: true });
+}
+
+/** The start of a file, or undefined if there is no such file or it is a folder, pipe or device. */
+export function readStart(
+  path: string,
+  maxBytes: number,
+): Uint8Array | undefined {
+  let file: number;
+  try {
+    // Without O_NONBLOCK, opening a pipe would wait for a writer. Windows does not have it.
+    file = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch {
+    return undefined;
+  }
+  try {
+    if (!fstatSync(file).isFile()) return undefined;
+    const content = new Uint8Array(maxBytes);
+    let size = 0;
+    while (size < maxBytes) {
+      const read = readSync(file, content, size, maxBytes - size, null);
+      if (read === 0) break;
+      size += read;
+    }
+    return content.subarray(0, size);
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** Creates a folder that only the current user can open. */
+export function createTempFolder(): string {
+  return mkdtempSync(join(tmpdir(), "mergeship-"));
+}
+
+export function removeFolder(path: string): void {
+  rmSync(path, { recursive: true, force: true });
 }

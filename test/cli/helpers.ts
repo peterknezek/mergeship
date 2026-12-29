@@ -130,6 +130,19 @@ export async function mergeshipAt(
   return { exitCode, stdout, stderr };
 }
 
+/** Starts mergeship and does not wait for it. */
+export function startMergeship(
+  env: Record<string, string>,
+  cwd: string,
+  ...args: string[]
+) {
+  return Bun.spawn([...COMMAND, ...args], {
+    cwd,
+    env: { ...cleanEnv(), ...env },
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+}
+
 /** Runs mergeship in a pseudo-terminal and returns everything it shows. */
 export async function mergeshipInTerminal(
   env: Record<string, string>,
