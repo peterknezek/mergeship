@@ -4,6 +4,8 @@ import { ExitCode, MergeshipError } from "./errors.ts";
 
 /** What the environment variables say about GitHub, npm and the CI job. */
 export interface Platform {
+  /** All of them, for a command that runs on behalf of the user. It holds secrets. */
+  environment: Record<string, string | undefined>;
   registry: {
     /** Without a slash at the end, like the other addresses. */
     url: string;
@@ -49,6 +51,7 @@ export function readPlatform(
     throw refuse("GITHUB_REPOSITORY", "like owner/repo");
 
   return {
+    environment: env,
     registry: {
       url: address("NPM_CONFIG_REGISTRY", "https://registry.npmjs.org"),
       token: read("NPM_TOKEN") ?? read("NODE_AUTH_TOKEN"),

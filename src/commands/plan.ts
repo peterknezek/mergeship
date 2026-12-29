@@ -17,6 +17,7 @@ import { logDecision, whyNoRelease } from "./decision-log.ts";
 import { ExitCode, MergeshipError } from "./errors.ts";
 import { findRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
+import { notesFromCommand } from "./notes-command.ts";
 import { openPlanDir } from "./plan-dir.ts";
 import type { Platform } from "./platform.ts";
 import {
@@ -120,6 +121,8 @@ export async function plan({
       commits: await planCommits(git, changes),
       default_notes: notes,
     };
+    if (next)
+      notes = await notesFromCommand(content, { cwd, settings, platform, log });
     files.write(content, notes);
     log.info(`plan          ${printable(files.planFile)}`);
   }

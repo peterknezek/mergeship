@@ -86,6 +86,6 @@ function order(a = "", b = ""): number {
 }
 
 /** The length in UTF-8. */
-function bytes(text: string): number {
+export function bytes(text: string): number {
   return encodeURIComponent(text.toWellFormed()).replace(/%../g, "%").length;
 }
