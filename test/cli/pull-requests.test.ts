@@ -116,7 +116,7 @@ test("the authors of a first release are found too", async () => {
 });
 
 test("the authors of more than 100 commits are found", async () => {
-  for (let i = 0; i < 120; i++) project.commit(`docs: ${i}`);
+  project.commits(Array.from({ length: 120 }, (_, i) => `docs: ${i}`));
   const commits = project
     .git("rev-list", "--reverse", "HEAD")
     .split("\n")

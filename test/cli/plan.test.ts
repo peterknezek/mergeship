@@ -316,12 +316,8 @@ test("the user's git settings do not change the result", () => {
 });
 
 test("plans a 5,000-commit repository in under 2 seconds", () => {
-  const project = repo();
-  const commits = Array.from({ length: 5000 }, (_, i) => {
-    const message = `fix: change ${i}`;
-    return `commit refs/heads/main\ncommitter Octo Cat <octocat@example.com> ${1700000000 + i} +0000\ndata ${message.length}\n${message}\n`;
-  });
-  git(project.path, ["fast-import", "--quiet"], commits.join(""));
+  const messages = Array.from({ length: 5000 }, (_, i) => `fix: change ${i}`);
+  const project = repo().commits(messages);
   const start = performance.now();
   expect(project.plan().stdout).toBe("1.0.0\n");
   expect(performance.now() - start).toBeLessThan(2000);

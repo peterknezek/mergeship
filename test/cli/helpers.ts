@@ -187,6 +187,17 @@ export function repo() {
       );
       return builder;
     },
+    /** Adds many commits to main in one go, which is much faster than one by one. */
+    commits(messages: string[]) {
+      const existing = git(path, ["for-each-ref", "refs/heads/main"]) !== "";
+      const parent = existing ? "from refs/heads/main^0\n" : "";
+      const stream = messages.map(
+        (message, i) =>
+          `commit refs/heads/main\ncommitter Octo Cat <octocat@example.com> ${1700000000 + i} +0000\ndata ${Buffer.byteLength(message)}\n${message}\n${i === 0 ? parent : ""}`,
+      );
+      git(path, ["fast-import", "--quiet"], stream.join(""));
+      return builder;
+    },
     tag(name: string) {
       git(path, ["tag", name]);
       return builder;
