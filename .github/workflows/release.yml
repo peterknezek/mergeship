@@ -1,0 +1,320 @@
+# Releases mergeship, with the jobs of examples/release.yml and binaries on top.
+#
+# It is started by hand, and only on main. Until package.json is no longer private, plan refuses
+# and nothing else runs. mergeship runs from source here, because an action finds its binary only
+# in a release that exists.
+#
+# If a job fails, use "Re-run failed jobs" in the same run. Every job skips what is done, and the
+# files that were built and attested are kept for as long as GitHub allows it (30 days). "Re-run
+# all jobs" does not help once the version is tagged, because plan then finds nothing to release.
+#
+# The installer accepts only binaries that this file attested on main for the commit of the
+# release (action/install.sh). So this file cannot be renamed, no other run can build the files of
+# a release again, and a release that was healed by a later run gets its files from its own run.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Which binaries to release. The fallback is larger, and not compiled ahead of time
+        type: choice
+        options: [default, fallback]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {} # nothing by default; each job asks for what it needs
+
+env:
+  # Used if the workflow is started without the input, such as by a push.
+  BUILD: ${{ inputs.build || 'default' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      released: ${{ steps.plan.outputs.released }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+      heal: ${{ steps.plan.outputs.heal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: plan
+        run: bun --no-install src/cli.ts plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mergeship-plan
+          path: |
+            ${{ steps.plan.outputs.plan-file }}
+            ${{ steps.plan.outputs.notes-file }}
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # No job installs the dependencies of the project: building and testing need only Bun.
+  build:
+    needs: plan
+    if: needs.plan.outputs.released == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: darwin-arm64, os: macos-latest }
+          - { target: darwin-x64, os: macos-15-intel }
+          - { target: windows-x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      # First, because the binary reports the version that package.json has while it is built.
+      - run: bun --no-install src/cli.ts stamp "$VERSION"
+      - run: bun run build "$TARGET" --only "$BUILD"
+      - name: Install the package managers that the tests publish with
+        run: |
+          npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3 pnpm@12.31.0
+          echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Test the binary
+        run: |
+          MERGESHIP_BINARY=$(echo "dist/$BUILD/mergeship-$VERSION-$TARGET"*)
+          export MERGESHIP_BINARY
+          [ "$("$MERGESHIP_BINARY" --version | tr -d '\r')" = "$VERSION" ]
+          bun test test/cli test/action
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: dist/${{ env.BUILD }}/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  package:
+    needs: plan
+    if: needs.plan.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun --no-install src/cli.ts stamp "$VERSION"
+      - run: bun run pack
+      - name: Install the package managers that the tests publish with
+        run: |
+          npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3 pnpm@12.31.0
+          echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Test the packed file
+        run: |
+          tar -xzf "dist/mergeship-$VERSION.tgz" -C "$RUNNER_TEMP"
+          export MERGESHIP_BINARY="$RUNNER_TEMP/package/dist/mergeship.js"
+          [ "$(bun "$MERGESHIP_BINARY" --version)" = "$VERSION" ]
+          bun test test/cli test/action
+
+  # On its own, so that no job that runs code of the project can attest anything.
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: binaries
+      - name: Check the binaries and join their checksums
+        run: |
+          mkdir release
+          for folder in binaries/binary-*; do
+            (cd "$folder" && shasum -a 256 -c checksums.txt)
+            cat "$folder/checksums.txt" >> release/checksums.txt
+            mv "$folder"/mergeship-* release/
+          done
+          [ "$(wc -l < release/checksums.txt)" -eq 5 ]
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/mergeship-*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # Comes after everything that can fail before it: from here on the version is taken.
+  publish:
+    needs: [plan, package, attest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mergeship-plan
+          path: ${{ runner.temp }}/mergeship-plan
+      - name: Install an npm that has trusted publishing
+        run: |
+          npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3
+          echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Stamp, bundle and publish
+        run: |
+          bun --no-install src/cli.ts stamp "$VERSION"
+          bun run pack
+          bun --no-install src/cli.ts publish --plan-dir "$RUNNER_TEMP/mergeship-plan"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+
+  # Runs the source of mergeship with write access, until the workflow uses the actions. It
+  # installs nothing, and starts in an empty folder so that no settings are read.
+  finalize:
+    needs: [plan, publish]
+    # after a successful publish, or for healing when there is nothing to publish
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' &&
+      needs.plan.outputs.released == 'false' &&
+      needs.plan.outputs.heal == 'true'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mergeship-plan
+          path: ${{ runner.temp }}/mergeship-plan
+      - name: Finalize
+        run: |
+          cd "$(mktemp -d "$RUNNER_TEMP/finalize.XXXXXX")"
+          : > empty.toml
+          bun --no-install "$GITHUB_WORKSPACE/src/cli.ts" finalize \
+            --config empty.toml --plan-dir "$RUNNER_TEMP/mergeship-plan"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Can write to the repository, so it runs no code of the project and checks nothing out.
+  assets:
+    needs: [plan, finalize]
+    if: needs.plan.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release
+      # checksums.txt goes last. The installer needs it, so without it nobody has used the other
+      # files, and with it the release is complete and is never changed again.
+      - name: Upload the binaries
+        run: |
+          cd release
+          api=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases
+          release=$(gh api "$api/tags/$TAG")
+          if jq -e 'any(.assets[]; .name == "checksums.txt" and .state == "uploaded")' \
+            <<< "$release" > /dev/null; then
+            echo "$TAG already has its files."
+            exit
+          fi
+          upload_url=$(jq -r .upload_url <<< "$release")
+          for file in mergeship-* checksums.txt; do
+            # Left by an earlier try, and perhaps not whole.
+            id=$(jq -r --arg name "$file" '.assets[] | select(.name == $name) | .id' <<< "$release")
+            if [ -n "$id" ]; then gh api --method DELETE "$api/assets/$id"; fi
+            gh api --method POST "${upload_url%%\{*}?name=$file" --silent \
+              --header 'Content-Type: application/octet-stream' --input "$file"
+            echo "Uploaded $file to $TAG."
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+
+  # A release that this run healed has no files, and this run must not build them: they would be
+  # attested for the wrong commit. The run that published it has them.
+  healed:
+    needs: [plan, finalize]
+    if: >-
+      !cancelled() && needs.finalize.result == 'success' &&
+      needs.plan.outputs.heal == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mergeship-plan
+          path: plan
+      - name: Refuse healed releases without files
+        run: |
+          jq -r '.heal[] | "\(.tag) \(.sha)"' plan/plan.json > healed
+          missing=0
+          while read -r tag sha; do
+            found=$(gh api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$tag" \
+              --jq '.assets[] | select(.name == "checksums.txt" and .state == "uploaded") | .id')
+            if [ -n "$found" ]; then continue; fi
+            missing=1
+            echo "::error::$tag was healed, but has no binaries, so the actions do not work with it. Open the Release run for commit $sha and use \"Re-run failed jobs\". Then run this job again."
+          done < healed
+          exit "$missing"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  major-tag:
+    needs: assets
+    permissions:
+      contents: write
+    uses: ./.github/workflows/major-tag.yml

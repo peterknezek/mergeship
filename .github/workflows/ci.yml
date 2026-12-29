@@ -55,6 +55,25 @@ jobs:
           echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
       - run: bun run test
 
+  # The file in the npm package. `bun run pack` checks the package itself, before a release.
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun run bundle
+      - name: Install the package managers that the tests publish with
+        run: |
+          npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3 pnpm@12.31.0
+          echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: bun test test/cli test/action
+        env:
+          MERGESHIP_BINARY: dist/mergeship.js
+
   # Bun cannot compile ahead of time for another platform, so each target has its own runner.
   binaries:
     strategy:
