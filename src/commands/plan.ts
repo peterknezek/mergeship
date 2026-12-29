@@ -114,6 +114,7 @@ export async function plan({
       schema_version: SCHEMA_VERSION,
       ...decision,
       ...target,
+      package: published?.name ?? null,
       ...(link !== undefined && { compare_url: link }),
       created_at: new Date().toISOString(),
       heal,

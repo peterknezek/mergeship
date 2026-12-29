@@ -16,10 +16,18 @@ export interface Answer {
 export class RequestFailed extends Error {
   /** The status of a final answer. Missing after an outage or a rate limit. */
   readonly status: number | undefined;
+  /** For a write: it may have happened. */
+  readonly unclear: boolean;
 
-  constructor(url: string, reason: string, status?: number) {
-    super(`GET ${withoutPassword(url)}: ${reason}`);
+  constructor(
+    url: string,
+    reason: string,
+    status?: number,
+    { method = "GET", unclear = false } = {},
+  ) {
+    super(`${method} ${withoutPassword(url)}: ${reason}`);
     this.status = status;
+    this.unclear = unclear;
   }
 }
 
@@ -36,32 +44,83 @@ export async function getJson(
     ...(token !== undefined && { authorization: `Bearer ${token}` }),
   };
   for (let tries = 0; ; tries++) {
-    const attempt = await tryOnce(url, headers);
+    const attempt = await tryOnce(url, { headers });
     if ("status" in attempt) return attempt;
-    const pause = PAUSES[tries];
-    const wait = Math.max(pause ?? 0, attempt.wait ?? 0);
-    if (pause === undefined || wait > LONGEST_PAUSE)
-      throw new RequestFailed(url, attempt.reason);
+    const wait = pauseAfter(attempt, tries);
+    if (wait === undefined) throw new RequestFailed(url, attempt.reason);
     await Bun.sleep(wait);
   }
 }
 
+export interface Write {
+  method: "POST" | "PATCH";
+  url: string;
+  token: string | undefined;
+  accept: string;
+  body: object;
+}
+
+/**
+ * Sends a write. If its answer is lost, it may have happened all the same, so `find` looks for
+ * the result before anything is sent again. Any answer but a server error or a rate limit is final.
+ */
+export async function writeJson<T>(
+  { method, url, token, accept, body }: Write,
+  find: () => Promise<T | undefined>,
+): Promise<Answer | { found: T }> {
+  const headers = {
+    accept,
+    "content-type": "application/json",
+    ...(token !== undefined && { authorization: `Bearer ${token}` }),
+  };
+  const init = { method, headers, body: JSON.stringify(body) };
+  for (let tries = 0; ; tries++) {
+    const attempt = await tryOnce(url, init);
+    if ("status" in attempt) return attempt;
+    const wait = pauseAfter(attempt, tries);
+    // Also after the last try, because the caller must say what was left behind.
+    await Bun.sleep(wait ?? 0);
+    if (!attempt.limited) {
+      let found: T | undefined;
+      try {
+        found = await find();
+      } catch (error) {
+        if (!(error instanceof RequestFailed)) throw error;
+        const details = { method, unclear: true };
+        throw new RequestFailed(url, attempt.reason, undefined, details);
+      }
+      if (found !== undefined) return { found };
+    }
+    if (wait === undefined)
+      throw new RequestFailed(url, attempt.reason, undefined, { method });
+  }
+}
+
+/** How long to wait before the next try, or undefined if there should be none. */
+function pauseAfter({ wait = 0 }: Failure, tries: number): number | undefined {
+  const pause = PAUSES[tries];
+  if (pause === undefined || wait > LONGEST_PAUSE) return undefined;
+  return Math.max(pause, wait);
+}
+
 interface Failure {
   reason: string;
+  /** The server refused to look at the request, so it did nothing. */
+  limited?: boolean;
   /** How long the server asks to wait, in milliseconds. */
   wait?: number | undefined;
 }
 
 async function tryOnce(
   url: string,
-  headers: Record<string, string>,
+  init: RequestInit,
 ): Promise<Answer | Failure> {
   const abort = new AbortController();
   const limit = (time: number) =>
     setTimeout(() => abort.abort(new Error("no answer in time")), time);
   let timer = limit(ANSWER_TIME);
   try {
-    const response = await fetch(url, { headers, signal: abort.signal });
+    const response = await fetch(url, { ...init, signal: abort.signal });
     clearTimeout(timer);
     timer = limit(BODY_TIME);
     const text = await response.text();
@@ -69,6 +128,7 @@ async function tryOnce(
     if (isLimited(response))
       return {
         reason: `${status}, because the rate limit is used up`,
+        limited: true,
         wait: askedWait(response.headers),
       };
     if (status >= 500)

@@ -1,3 +1,4 @@
+import { isPackageName } from "./package.ts";
 import { fullSha } from "./registry.ts";
 import {
   type Change,
@@ -99,6 +100,8 @@ const FIELDS: Record<string, (plan: Fields) => boolean> = {
   branch: ({ branch }) => isLine(branch),
   repository: ({ repository }) =>
     typeof repository === "string" && isRepository(repository),
+  package: ({ package: name }) =>
+    name === null || (typeof name === "string" && isPackageName(name)),
   default_notes: ({ default_notes: notes }) => typeof notes === "string",
   commits: ({ commits }) => Array.isArray(commits),
   heal: ({ heal }) =>

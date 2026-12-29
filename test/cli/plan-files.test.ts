@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { readPlan } from "../../src/core/plan.ts";
 import type { Plan } from "../../src/core/schema.ts";
 import { type Commit, startServer } from "../server/server.ts";
-import { mergeshipAt, repo, tempFolder } from "./helpers.ts";
+import { mergeshipAt, PACKAGE, repo, tempFolder } from "./helpers.ts";
 
 const server = startServer();
 afterAll(server.stop);
@@ -126,6 +126,7 @@ test("writes the plan and the notes", async () => {
     sha: made.head(),
     branch: "main",
     repository: REPOSITORY,
+    package: PACKAGE,
     compare_url: `${URL}/compare/v1.2.4...${made.head()}`,
     heal: [],
     commits: [
@@ -156,6 +157,14 @@ test("writes the plan and the notes", async () => {
     default_notes: notes,
   });
   expect(notesIn(filesOf(made))).toBe(notes);
+});
+
+test("without a registry, the plan names no package", async () => {
+  const made = project();
+  const config = '[publish]\nregistry = "none"\n';
+  writeFileSync(join(made.path, "mergeship.toml"), config);
+  await plan(made);
+  expect(planIn(filesOf(made)).package).toBeNull();
 });
 
 test("a first release has no previous version and no compare link", async () => {

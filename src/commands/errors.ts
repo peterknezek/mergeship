@@ -6,6 +6,7 @@ export const ExitCode = {
   usage: 2,
   preflight: 3,
   remote: 4,
+  invariant: 5,
 } as const;
 
 interface Problem {

@@ -35,7 +35,7 @@ export function publishedVersions(document: unknown): PublishedVersion[] {
 }
 
 /** Reads the registry entry of one version. */
-function readEntry(version: Version, entry: unknown): PublishedVersion {
+export function readEntry(version: Version, entry: unknown): PublishedVersion {
   const { gitHead, dist } = Object(entry);
   const { integrity, attestations } = Object(dist);
   return {

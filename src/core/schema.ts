@@ -65,6 +65,8 @@ export interface Plan {
   branch: string;
   /** Such as `owner/repo`. */
   repository: string;
+  /** The name on the registry, or null if publishing is disabled. Finalize has no checkout. */
+  package: string | null;
   compare_url?: string;
   /** ISO 8601. */
   created_at: string;
