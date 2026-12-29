@@ -20,14 +20,20 @@ export interface Upload {
   access: "public" | "restricted";
   /** Undefined leaves it to the tool. */
   provenance: boolean | undefined;
+  environment: Environment;
 }
+
+/** The variables that a package manager inherits. */
+export type Environment = Record<string, string | undefined>;
 
 /** The version of an installed package manager, or undefined if there is none. */
 export async function versionOf(
   tool: PackageManager,
   cwd: string,
+  environment: Environment,
 ): Promise<string | undefined> {
-  const { exitCode, output } = await run(tool, ["--version"], { cwd });
+  const args = ["--version"];
+  const { exitCode, output } = await run(tool, args, { cwd, environment });
   return exitCode === 0 ? /^\d+\.\d+\.\d+\S*$/m.exec(output)?.[0] : undefined;
 }
 
@@ -35,10 +41,11 @@ export async function versionOf(
 export async function packWithBun(
   cwd: string,
   folder: string,
+  environment: Environment,
 ): Promise<Finished & { tarball: string }> {
   const tarball = join(folder, "package.tgz");
   const args = ["pm", "pack", "--filename", tarball];
-  return { ...(await run("bun", args, { cwd })), tarball };
+  return { ...(await run("bun", args, { cwd, environment })), tarball };
 }
 
 /**
@@ -48,7 +55,7 @@ export async function packWithBun(
  * checked it. A token is passed only in the environment.
  */
 export function upload(options: Upload): Promise<Finished> {
-  const { tool, cwd, tarball, name, access, provenance } = options;
+  const { tool, cwd, tarball, name, access, provenance, environment } = options;
   const { url, token } = options.registry;
   const registry = `${url}/`;
   const scope = /^@[^/]+/.exec(name)?.[0];
@@ -73,7 +80,7 @@ export function upload(options: Upload): Promise<Finished> {
   };
 
   if (tool === "bun") {
-    if (scope === undefined) return run(tool, args, { cwd, env });
+    if (scope === undefined) return run(tool, args, { cwd, environment, env });
     return withTempFolder((folder) => {
       const config = join(folder, "bunfig.toml");
       const address = JSON.stringify(registry);
@@ -82,7 +89,11 @@ export function upload(options: Upload): Promise<Finished> {
         config,
         `[install.scopes]\n"${scope.slice(1)}" = { url = ${address}, token = "$BUN_CONFIG_TOKEN" }\n`,
       );
-      return run(tool, [...args, `--config=${config}`], { cwd, env });
+      return run(tool, [...args, `--config=${config}`], {
+        cwd,
+        environment,
+        env,
+      });
     });
   }
   if (provenance !== undefined)
@@ -96,19 +107,28 @@ export function upload(options: Upload): Promise<Finished> {
       Object.assign(env, { [`npm_config_${scope}:registry`]: registry });
     }
   } else if (scope !== undefined) args.push(`--${scope}:registry=${registry}`);
-  return run(tool, args, { cwd, env });
+  return run(tool, args, { cwd, environment, env });
 }
 
 async function run(
   tool: PackageManager,
   args: string[],
-  { cwd, env = {} }: { cwd: string; env?: Record<string, string> },
+  {
+    cwd,
+    environment,
+    env = {},
+  }: {
+    cwd: string;
+    environment: Environment;
+    /** What to add to the environment. */
+    env?: Record<string, string>;
+  },
 ): Promise<Finished> {
-  const program = Bun.which(tool);
+  const program = Bun.which(tool, { PATH: environment.PATH ?? "" });
   if (program === null) return { exitCode: 127, output: "" };
   // Settings are not case-sensitive, so one that is there in capitals must not stay.
   const names = new Set(Object.keys(env).map((name) => name.toLowerCase()));
-  const inherited = Object.entries(process.env).filter(
+  const inherited = Object.entries(environment).filter(
     ([name]) => !names.has(name.toLowerCase()),
   );
   const start = () =>

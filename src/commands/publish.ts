@@ -190,7 +190,7 @@ async function stampAndUpload(
   const manager = projectManager(cwd, manifest, settings, log);
   const identity = await checkIdentity(published, platform);
   const provenance = wantProvenance(identity, settings, log);
-  const publisher = await findPublisher(cwd, manager, {
+  const publisher = await findPublisher({ cwd, platform }, manager, {
     trusted: identity.trusted,
     provenance: provenance === true,
   });
@@ -209,10 +209,15 @@ async function stampAndUpload(
     registry: platform.registry,
     access: settings["publish.access"],
     provenance,
+    environment: platform.environment,
   };
   if ("lacks" in publisher)
     await withTempFolder(async (folder) => {
-      const { tarball, ...packed } = await packWithBun(cwd, folder);
+      const { tarball, ...packed } = await packWithBun(
+        cwd,
+        folder,
+        platform.environment,
+      );
       report("bun", packed, log);
       if (packed.exitCode !== 0) throw notPacked(release, packed);
       const finished = await upload({ ...options, tool: "npm", tarball });
@@ -265,13 +270,13 @@ function wantProvenance(
 }
 
 async function findPublisher(
-  cwd: string,
+  { cwd, platform }: Pick<PublishOptions, "cwd" | "platform">,
   manager: PackageManager,
   needs: { trusted: boolean; provenance: boolean },
 ) {
   const [own, npm] = await Promise.all([
-    versionOf(manager, cwd),
-    versionOf("npm", cwd),
+    versionOf(manager, cwd, platform.environment),
+    versionOf("npm", cwd, platform.environment),
   ]);
   const versions = { npm, [manager]: own };
   const publisher = choosePublisher({ manager, versions, needs });
