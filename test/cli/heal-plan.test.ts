@@ -114,6 +114,32 @@ test("heals an untagged last release with nothing new to release", async () => {
   expect(readFileSync(output, "utf8")).toMatch(/^heal<<(.+)\ntrue\n\1$/m);
 });
 
+test("the notes command writes only the notes of the new release", async () => {
+  const { made, heal } = unfinalized();
+  const folder = tempFolder();
+  const runs = join(folder, "runs");
+  writeFileSync(runs, "");
+  writeFileSync(
+    join(folder, "notes.ts"),
+    `const fs = require("node:fs");
+     fs.appendFileSync(${JSON.stringify(runs)}, process.env.MERGESHIP_TAG + "\\n");
+     fs.writeFileSync(process.env.MERGESHIP_OUTPUT, "From the command");`,
+  );
+  const command = `"${process.execPath}" "${join(folder, "notes.ts")}"`;
+
+  await plan(made, {}, "--notes-command", command);
+  expect(planOf(made)).toMatchObject({ released: false, heal });
+  expect(readFileSync(runs, "utf8")).toBe("");
+
+  made.commit("fix: d");
+  await plan(made, {}, "--notes-command", command);
+  expect(planOf(made)).toMatchObject({ version: "1.2.1", heal });
+  expect(readFileSync(join(made.path, ".mergeship/notes.md"), "utf8")).toBe(
+    "From the command\n",
+  );
+  expect(readFileSync(runs, "utf8")).toBe("v1.2.1\n");
+});
+
 test("a draft does not make a release finalized", async () => {
   const { made, heal } = unfinalized();
   const draft = { ...release("v1.2.0", ""), draft: true };

@@ -4,16 +4,14 @@
 
 **Blocked by:** 09; the spec wants 17 before it ships
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The contract, validation and sanitizing in section 8 are covered with real child processes, including killed process trees
 - [x] The command gets a copy of the plan and cannot change the real one
 - [x] Every failure falls back to default notes with a warning
-- [ ] The command does not run for previews or healed releases
+- [x] The command does not run for previews or healed releases
 
 ## Comments
-
-- The last box is open only for healed releases: plan has no healing before 11. The command runs once, for the planned release, in `plan.ts`. Ticket 11 must keep `default_notes` in the `heal` entries and test that the command does not run for them. Dry runs, no release and refused plans are tested.
 
 For the maintainer:
 
