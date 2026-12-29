@@ -1,5 +1,6 @@
 import { ExitCode, MergeshipError } from "../commands/errors.ts";
 import type { Log } from "../commands/log.ts";
+import type { Platform } from "../commands/platform.ts";
 import type { SettingKey, Settings } from "../commands/settings.ts";
 
 export interface Flag {
@@ -20,8 +21,10 @@ export type FlagValues<F extends Flags = Flags> = {
 
 /** What every command gets, whatever its own flags are. */
 export interface Context {
+  /** The repository root, or the given folder outside a repository. */
   cwd: string;
   settings: Settings;
+  platform: Platform;
   log: Log;
 }
 

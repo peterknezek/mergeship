@@ -20,7 +20,8 @@ import { commandHelp, generalHelp } from "./cli/help.ts";
 import { type Output, openOutput } from "./cli/output.ts";
 import { ExitCode, MergeshipError } from "./commands/errors.ts";
 import type { Log } from "./commands/log.ts";
-import { loadSettings } from "./commands/settings.ts";
+import { readPlatform } from "./commands/platform.ts";
+import { loadSettings, projectRoot } from "./commands/settings.ts";
 
 async function main(args: string[], log: Log): Promise<Result> {
   if (args.includes("--quiet") && args.includes("--verbose"))
@@ -73,14 +74,15 @@ async function run(
   refuseExtra(positionals);
   if (wantsHelp) return help(command);
 
-  const cwd = existingFolder(folder);
+  const cwd = await projectRoot(existingFolder(folder));
   const settings = loadSettings({
     cwd,
     configFile: config === undefined ? undefined : resolve(config),
     flags: settingFlags(command, values),
     log,
   });
-  return command.run({ cwd, settings, log }, values);
+  const platform = readPlatform(process.env);
+  return command.run({ cwd, settings, platform, log }, values);
 }
 
 function settingFlags({ flags }: Command, values: FlagValues) {

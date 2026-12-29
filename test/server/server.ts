@@ -1,0 +1,315 @@
+/**
+ * Stands in for the GitHub API and the npm registry, both at the same address.
+ *
+ *   const server = startServer();
+ *   server.reset({ npm: { pkg: { "1.0.0": { gitHead } } } });   // set the state
+ *   server.fail("GET /pkg", 503, { times: 1 });                  // inject a failure
+ *   await mergeshipAt(server, folder, "plan", "--dry-run");
+ *   expect(server.writes).toEqual([]);                           // read what was written
+ *
+ * A request it does not know gets a 501, so add a route here when a command needs a new one.
+ * `main.ts` starts it on its own.
+ */
+
+/** Versions of one package, with the fields of their registry entries. */
+export type Versions = Record<string, Record<string, unknown>>;
+
+export interface GitHubRelease {
+  id: number;
+  tag_name: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  html_url: string;
+}
+
+export interface Repository {
+  default_branch: string;
+  /** Tag name to commit. */
+  tags?: Record<string, string>;
+  releases?: GitHubRelease[];
+}
+
+/** An HTTP status, an answer that never comes, or GitHub's answer when the limit is used up. */
+export type Answer =
+  | number
+  | "timeout"
+  | "rate limit"
+  | { status: number; headers?: Record<string, string>; body?: unknown };
+
+export interface Failure {
+  /** Method and decoded path, such as `GET /@scope/name`. A `*` at the end matches any rest. */
+  request: string;
+  answer: Answer;
+  /** How many requests fail before it works again. Without it, all of them. */
+  times?: number;
+}
+
+/** Plain data, so that it can also come from a JSON file. */
+export interface State {
+  /** Package name to versions. */
+  npm?: Record<string, Versions>;
+  /** `name@version` to the answer of the attestations endpoint. */
+  attestations?: Record<string, unknown>;
+  /** The tokens the registry accepts. Without it, any token. */
+  npmTokens?: string[];
+  /** `owner/repo` to repository. */
+  github?: Record<string, Repository>;
+  failures?: Failure[];
+}
+
+export interface Recorded {
+  method: string;
+  /** Decoded, so a scoped package is `/@scope/name`. */
+  path: string;
+  token?: string;
+  body?: unknown;
+}
+
+export interface ServerOptions {
+  port?: number;
+  host?: string;
+  state?: State;
+  onWrite?(write: Recorded): void;
+}
+
+export type LocalServer = ReturnType<typeof startServer>;
+
+export function startServer({
+  port = 0,
+  host = "127.0.0.1",
+  state: initial = {},
+  onWrite,
+}: ServerOptions = {}) {
+  let state = structuredClone(initial);
+  const requests: Recorded[] = [];
+
+  function fail(
+    request: string,
+    answer: Answer,
+    { times }: { times?: number } = {},
+  ): void {
+    state.failures ??= [];
+    state.failures.push({
+      request,
+      answer,
+      ...(times !== undefined && { times }),
+    });
+  }
+
+  function takeFailure(request: string): Answer | undefined {
+    const failure = state.failures?.find(
+      ({ request: pattern, times = 1 }) =>
+        times > 0 &&
+        (pattern.endsWith("*")
+          ? request.startsWith(pattern.slice(0, -1))
+          : request === pattern),
+    );
+    if (failure?.times !== undefined) failure.times--;
+    return failure?.answer;
+  }
+
+  const server = Bun.serve({
+    port,
+    hostname: host,
+    // An answer that never comes must not end in a closed connection.
+    idleTimeout: 0,
+    async fetch(request) {
+      const { method, headers } = request;
+      const { pathname, origin } = new URL(request.url);
+      const path = decodeURIComponent(pathname);
+      const token = headers.get("authorization")?.replace(/^Bearer /, "");
+      const text = await request.text();
+      const recorded: Recorded = {
+        method,
+        path,
+        ...(token && { token }),
+        ...(text && { body: parse(text) }),
+      };
+      requests.push(recorded);
+      if (isWrite(recorded)) onWrite?.(recorded);
+
+      const failure = takeFailure(`${method} ${path}`);
+      if (failure !== undefined) return answerWith(failure);
+      return (
+        gitHub(state, recorded, origin) ??
+        npm(state, recorded) ??
+        json(501, { message: `The local server has no ${method} ${path}` })
+      );
+    },
+  });
+
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    /** Every request since the last reset, oldest first. */
+    requests: requests as readonly Recorded[],
+    /** Every request that could change something, also one that was refused. */
+    get writes(): Recorded[] {
+      return requests.filter(isWrite);
+    },
+    /** What there is now, including what was written. */
+    get state(): Readonly<State> {
+      return state;
+    },
+    /** Starts again from this state, with no failures and nothing recorded. */
+    reset(next: State = {}): void {
+      state = structuredClone(next);
+      requests.length = 0;
+    },
+    fail,
+    stop: () => server.stop(true),
+  };
+}
+
+function isWrite({ method }: Recorded): boolean {
+  return method !== "GET" && method !== "HEAD";
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+function json(status: number, body: unknown, headers = {}): Response {
+  return Response.json(body, { status, headers });
+}
+
+function answerWith(answer: Answer): Response | Promise<Response> {
+  if (answer === "timeout") return new Promise(() => {});
+  if (answer === "rate limit") {
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    return json(
+      403,
+      { message: "API rate limit exceeded" },
+      { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) },
+    );
+  }
+  const { status, headers, body } =
+    typeof answer === "number" ? { status: answer } : answer;
+  return json(status, body ?? { message: "Injected failure" }, headers);
+}
+
+const missing = () => json(404, { message: "Not Found" });
+
+/** Answers a request to the GitHub API, or nothing if it is not one. */
+function gitHub(
+  state: State,
+  { method, path, token, body }: Recorded,
+  origin: string,
+): Response | undefined {
+  const [, name, rest = ""] =
+    /^\/repos\/([^/]+\/[^/]+)(?:\/(.+))?$/.exec(path) ?? [];
+  if (name === undefined) return undefined;
+  const repository = state.github?.[name];
+  if (!repository) return missing();
+  if (method !== "GET" && !token)
+    return json(401, { message: "Requires authentication" });
+
+  repository.tags ??= {};
+  repository.releases ??= [];
+  const { tags, releases } = repository;
+  const [, tag] = /^git\/ref\/tags\/(.+)$/.exec(rest) ?? [];
+  const [, released] = /^releases\/tags\/(.+)$/.exec(rest) ?? [];
+  const [, id] = /^releases\/(\d+)$/.exec(rest) ?? [];
+  const asRef = (tag: string) => ({
+    ref: `refs/tags/${tag}`,
+    object: { type: "commit", sha: tags[tag] },
+  });
+
+  if (method === "GET" && rest === "")
+    return json(200, {
+      full_name: name,
+      default_branch: repository.default_branch,
+    });
+  if (method === "GET" && tag !== undefined)
+    return tags[tag] ? json(200, asRef(tag)) : missing();
+  if (method === "POST" && rest === "git/refs") {
+    const { ref, sha } = body as { ref: string; sha: string };
+    const created = ref.replace(/^refs\/tags\//, "");
+    if (tags[created])
+      return json(422, { message: "Reference already exists" });
+    tags[created] = sha;
+    return json(201, asRef(created));
+  }
+  if (method === "GET" && rest === "releases") return json(200, releases);
+  if (method === "GET" && released !== undefined) {
+    const found = releases.find(
+      ({ tag_name, draft }) => tag_name === released && !draft,
+    );
+    return found ? json(200, found) : missing();
+  }
+  if (method === "POST" && rest === "releases") {
+    const fields = body as Partial<GitHubRelease> & { tag_name: string };
+    const release: GitHubRelease = {
+      name: fields.tag_name,
+      body: "",
+      draft: false,
+      ...fields,
+      id: releases.length + 1,
+      html_url: `${origin}/${name}/releases/tag/${fields.tag_name}`,
+    };
+    releases.push(release);
+    return json(201, release);
+  }
+  if (method === "PATCH" && id !== undefined) {
+    const release = releases.find((release) => String(release.id) === id);
+    return release
+      ? json(200, Object.assign(release, body as object))
+      : missing();
+  }
+  return undefined;
+}
+
+/** Answers a request to the registry, or nothing if it is not one. */
+function npm(
+  state: State,
+  { method, path, token, body }: Recorded,
+): Response | undefined {
+  const accepted =
+    token !== undefined && (state.npmTokens?.includes(token) ?? true);
+  if (method === "GET" && path === "/-/whoami")
+    return accepted
+      ? json(200, { username: "octocat" })
+      : json(401, { message: "Unauthorized" });
+
+  const [, attested] = /^\/-\/npm\/v1\/attestations\/(.+)$/.exec(path) ?? [];
+  if (method === "GET" && attested !== undefined) {
+    const found = state.attestations?.[attested];
+    return found ? json(200, found) : missing();
+  }
+
+  const [, name, version] =
+    /^\/((?:@[^/]+\/)?[^/@-][^/]*)(?:\/([^/]+))?$/.exec(path) ?? [];
+  if (name === undefined) return undefined;
+  const entries = Object.entries(state.npm?.[name] ?? {}).map(
+    ([version, fields]) => [version, { name, version, ...fields }],
+  );
+  const versions = Object.fromEntries(entries);
+  if (method === "GET" && version !== undefined)
+    return versions[version] ? json(200, versions[version]) : missing();
+  if (method === "GET")
+    return state.npm?.[name]
+      ? json(200, {
+          name,
+          "dist-tags": { latest: entries.at(-1)?.[0] },
+          versions,
+        })
+      : missing();
+  if (method === "PUT" && version === undefined) {
+    if (!accepted) return json(401, { message: "Unauthorized" });
+    const uploaded = (body as { versions: Versions }).versions;
+    if (Object.keys(uploaded).some((version) => versions[version]))
+      return json(403, {
+        message: "You cannot publish over the previously published versions",
+      });
+    state.npm = {
+      ...state.npm,
+      [name]: { ...state.npm?.[name], ...uploaded },
+    };
+    return json(200, { success: true });
+  }
+  return undefined;
+}

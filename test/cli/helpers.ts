@@ -5,9 +5,12 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { LocalServer } from "../server/server.ts";
+import { startStandalone } from "../server/standalone.ts";
 
 /** The compiled binary under test, or undefined to run from source. */
 export const BINARY = process.env.MERGESHIP_BINARY
@@ -29,13 +32,36 @@ export function tempFolder(): string {
   return folder;
 }
 
-/** The developer's own git settings and any surrounding git hook must not affect a test. */
+/**
+ * GitHub and npm for every test that does not bring its own server: nothing is published. It has
+ * its own process, because `mergeship` blocks this one. No hook stops it: Bun loads this file once
+ * for all test files, so \`afterAll\` would run after the first of them.
+ */
+const nothingPublished = await startStandalone();
+
+/** Settings that point mergeship at a server in place of the real GitHub and npm. */
+function remotes(url: string): Record<string, string> {
+  return { GITHUB_API_URL: url, NPM_CONFIG_REGISTRY: `${url}/` };
+}
+
+const SURROUNDINGS =
+  /^(GIT|GITHUB|GH|ACTIONS|RUNNER|NPM|NODE_AUTH)_|^(HTTPS?|ALL|NO)_PROXY$/i;
+
+/**
+ * The developer's own git settings, tokens, and any surrounding git hook or CI job must not affect
+ * a test.
+ */
 function cleanEnv(): Record<string, string | undefined> {
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+    Object.entries(process.env).filter(([name]) => !SURROUNDINGS.test(name)),
   );
   return {
     ...env,
+    ...remotes(nothingPublished.url),
+    // A request to any other address goes to a proxy that does not exist, so it fails.
+    HTTP_PROXY: "http://127.0.0.1:1",
+    HTTPS_PROXY: "http://127.0.0.1:1",
+    NO_PROXY: "127.0.0.1",
     GIT_CONFIG_GLOBAL: join(tmpdir(), "mergeship-no-such-config"),
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Octo Cat",
@@ -83,6 +109,27 @@ export function mergeshipWith(
   };
 }
 
+/** Runs mergeship against a server of this process, which must stay free to answer. */
+export async function mergeshipAt(
+  server: LocalServer,
+  cwd: string,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+): Promise<CliResult> {
+  const child = Bun.spawn([...COMMAND, ...args], {
+    cwd,
+    env: { ...cleanEnv(), ...remotes(server.url), ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    child.stdout.text(),
+    child.stderr.text(),
+    child.exited,
+  ]);
+  return { exitCode, stdout, stderr };
+}
+
 /** Runs mergeship in a pseudo-terminal and returns everything it shows. */
 export async function mergeshipInTerminal(
   env: Record<string, string>,
@@ -106,12 +153,18 @@ export async function mergeshipInTerminal(
   return shown;
 }
 
-/** Builds a real repository: `repo().commit("feat: a").tag("v1.0.0").commit("fix: b")`. */
+/** The package that `repo()` holds. */
+export const PACKAGE = "fixture";
+
+/** Builds a real repository with a package.json: `repo().commit("feat: a").tag("v1.0.0").commit("fix: b")`. */
 export function repo() {
   const path = tempFolder();
   git(path, ["init", "--quiet", "--initial-branch=main"]);
+  writeFileSync(join(path, "package.json"), JSON.stringify({ name: PACKAGE }));
   const builder = {
     path,
+    /** The planned SHA. */
+    head: () => git(path, ["rev-parse", "HEAD"]),
     git: (...args: string[]) => git(path, args),
     commit(message: string) {
       git(

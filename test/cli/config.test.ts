@@ -33,6 +33,15 @@ test("the config file is read from the folder given with --cwd", () => {
   expect(result.stdout).toBe("2.0.1\n");
 });
 
+test("a run from a subfolder reads the config file in the repository root", () => {
+  const { path } = project('tag_prefix = "file-"');
+  const inner = join(path, "src", "inner");
+  mkdirSync(inner, { recursive: true });
+  expect(mergeship(inner, "plan", "--dry-run").stdout).toBe("2.0.1\n");
+  const fromCwd = ["plan", "--dry-run", "--cwd", inner];
+  expect(mergeship(tempFolder(), ...fromCwd).stdout).toBe("2.0.1\n");
+});
+
 test("--config reads another file, found from the current folder", () => {
   const { path } = project('tag_prefix = "flag-"');
   const elsewhere = tempFolder();

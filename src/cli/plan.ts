@@ -17,13 +17,13 @@ export const planCommand = defineCommand({
       setting: "tag_prefix",
     },
   },
-  async run({ cwd, settings, log }, flags) {
+  async run({ cwd, settings, platform, log }, flags) {
     if (!flags["dry-run"]) {
       throw usageError(
         "Writing plan files is not supported yet, so plan needs --dry-run.",
       );
     }
-    const result = await plan({ cwd, tagPrefix: settings.tag_prefix, log });
+    const result = await plan({ cwd, settings, platform, log });
     return { text: result.version, json: result };
   },
 });

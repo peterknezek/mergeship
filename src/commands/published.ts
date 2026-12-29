@@ -1,0 +1,98 @@
+import { join } from "node:path";
+import { readDataFile } from "../adapters/data-file.ts";
+import { RequestFailed } from "../adapters/http.ts";
+import { openRegistry, type Registry } from "../adapters/registry.ts";
+import { readPackage } from "../core/package.ts";
+import {
+  attestedCommit,
+  type PublishedVersion,
+  publishedVersions,
+} from "../core/registry.ts";
+import { printable } from "../core/text.ts";
+import { ExitCode, MergeshipError, remoteFailure } from "./errors.ts";
+import type { Platform } from "./platform.ts";
+
+export type PublishedPackage = ReturnType<typeof openPackage>;
+
+/** The package in `root`, as the registry knows it. Refuses one that cannot be published. */
+export function openPackage(root: string, { registry, github }: Platform) {
+  const name = packageName(root);
+  const npm = openRegistry(registry);
+
+  async function ask<T>(question: (npm: Registry) => Promise<T>): Promise<T> {
+    try {
+      return await question(npm);
+    } catch (error) {
+      if (!(error instanceof RequestFailed)) throw error;
+      const { status } = error;
+      if (status !== 401 && status !== 403) throw remoteFailure(error);
+      if (registry.token !== undefined) throw tokenRejected(status);
+      throw new MergeshipError({
+        exitCode: ExitCode.preflight,
+        what: `The registry does not show ${name} without a token (${status}).`,
+        next: "Pass a token that can read the package as NPM_TOKEN, then run again.",
+      });
+    }
+  }
+
+  return {
+    /** The stable versions, highest first. */
+    async versions(): Promise<PublishedVersion[]> {
+      return publishedVersions(await ask((npm) => npm.document(name)));
+    },
+
+    /** The commit a version was built from, or undefined if the registry does not say. */
+    async sourceOf(published: PublishedVersion): Promise<string | undefined> {
+      const { version, gitHead, attested, integrity } = published;
+      // Without a repository to compare with, no attestation can be accepted.
+      if (gitHead !== undefined || !attested || !github.repository)
+        return gitHead;
+      const attestations = await ask((npm) =>
+        npm.attestations(name, version.join(".")),
+      );
+      return attestedCommit(attestations, {
+        integrity,
+        repositoryUrl: `${github.serverUrl}/${github.repository}`,
+      });
+    },
+
+    /** Refuses a token that the registry rejects. Without a token there is nothing to check. */
+    async checkToken(): Promise<void> {
+      if (registry.token === undefined) return;
+      if (!(await ask((npm) => npm.acceptsToken()))) throw tokenRejected(401);
+    },
+  };
+}
+
+function tokenRejected(status: number): MergeshipError {
+  return new MergeshipError({
+    exitCode: ExitCode.preflight,
+    what: `The registry rejected the token (${status}). It may have expired.`,
+    next: "Renew the token in NPM_TOKEN or NODE_AUTH_TOKEN, then run again.",
+  });
+}
+
+function packageName(root: string): string {
+  const path = join(root, "package.json");
+  const refuse = (what: string) =>
+    new MergeshipError({
+      exitCode: ExitCode.preflight,
+      what,
+      next: 'Correct package.json. If this project is not published to npm, set `registry = "none"` under `[publish]` in mergeship.toml.',
+    });
+
+  const file = readDataFile(path, JSON.parse);
+  switch (file.state) {
+    case "missing":
+      throw refuse(`There is no package.json in ${root}.`);
+    case "unreadable":
+      throw refuse(`${path} cannot be read: ${printable(file.reason)}`);
+    case "invalid":
+      throw refuse(`${path} is not valid JSON: ${printable(file.reason)}`);
+    case "ready": {
+      const read = readPackage(file.content);
+      if ("problem" in read) throw refuse(`${path} ${read.problem}.`);
+      return read.name;
+    }
+  }
+}

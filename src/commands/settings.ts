@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { readConfigFile } from "../adapters/config-file.ts";
+import { readDataFile } from "../adapters/data-file.ts";
+import { openGit } from "../adapters/git.ts";
 import {
   type PartialSettings,
   readFlagSetting,
@@ -32,6 +33,14 @@ export interface SettingsOptions {
 
 const DEFAULT_FILE = "mergeship.toml";
 
+/**
+ * The folder that holds `mergeship.toml` and `package.json`. Without a repository it is `folder`
+ * itself, because not every command needs a checkout.
+ */
+export async function projectRoot(folder: string): Promise<string> {
+  return (await openGit(folder).root()) ?? folder;
+}
+
 /** Reads and checks all settings, including those the command does not use. */
 export function loadSettings({
   cwd,
@@ -63,7 +72,7 @@ function loadFile(
   const refuse = (what: string, next = "Fix the file, then run again.") =>
     new MergeshipError({ exitCode: ExitCode.usage, what, next });
 
-  const file = readConfigFile(path);
+  const file = readDataFile(path, Bun.TOML.parse);
   switch (file.state) {
     case "missing":
       if (named !== undefined) {
@@ -84,7 +93,7 @@ function loadFile(
         `The config file ${path} is not valid TOML: ${printable(file.reason)}`,
       );
     case "ready": {
-      const { settings, problems } = readSettings(file.content);
+      const { settings, problems } = readSettings(Object(file.content));
       if (problems.length > 0) {
         throw refuse(
           [`The config file ${path} is not valid.`, ...problems].join("\n"),
