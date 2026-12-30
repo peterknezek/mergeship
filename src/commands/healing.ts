@@ -15,7 +15,7 @@ import type { HealEntry } from "../core/schema.ts";
 import { printable } from "../core/text.ts";
 import type { NextRelease } from "../core/version.ts";
 import { addPullRequests, readChanges } from "./changes.ts";
-import { MergeshipError } from "./errors.ts";
+import { ExitCode, MergeshipError } from "./errors.ts";
 import type { FoundRelease } from "./last-release.ts";
 import type { Log } from "./log.ts";
 import type { Platform } from "./platform.ts";
@@ -31,15 +31,16 @@ export interface HealingOptions {
   log: Log;
   /** What this run releases. Missing if there is nothing new. */
   next: NextRelease | undefined;
+  dryRun: boolean;
 }
 
 /**
- * The unfinalized releases with their notes, oldest first. A release must not wait for this, so
- * any failed request is only a warning.
+ * The unfinalized releases with their notes, oldest first. A failed request stops a new release,
+ * because no run after it would heal the older ones. Otherwise it is only a warning.
  */
 export async function planHealing(
   git: Git,
-  { found, settings, github, published, log, next }: HealingOptions,
+  { found, settings, github, published, log, next, dryRun }: HealingOptions,
 ): Promise<HealEntry[]> {
   const { repository } = github;
   // Only a dry run gets this far without it.
@@ -72,6 +73,13 @@ export async function planHealing(
     const what = whatFailed(error);
     if (what === undefined) throw error;
     const why = `Releases to heal cannot be looked for. ${printable(what)}`;
+    if (next && !dryRun) {
+      throw new MergeshipError({
+        exitCode: ExitCode.remote,
+        what: [why, ...lostWith(next, found)].join("\n"),
+        next: "Run plan again later. If it keeps failing, check that the GitHub token can read the contents of the repository.",
+      });
+    }
     log.warn(notLookedFor(why, found, next));
     return [];
   }
@@ -105,26 +113,30 @@ const untagged = ({ last, ...known }: FoundRelease) =>
   publishedWithoutTag({ last: last?.version, ...known });
 
 /** Healing starts at the highest finalized release, so a new one ends it for all before it. */
+const lostWith = ({ version }: NextRelease, found: FoundRelease): string[] => [
+  `Once ${version} is finalized, no later run heals an older release.`,
+  ...withoutTag(found),
+];
+
+function withoutTag(found: FoundRelease): string[] {
+  const versions = untagged(found).map((version) => version.join("."));
+  return versions.length > 0
+    ? [`Published without a tag: ${versions.join(", ")}.`]
+    : [];
+}
+
 function notLookedFor(
   why: string,
   found: FoundRelease,
   next: NextRelease | undefined,
 ): string {
-  const versions = untagged(found).map((version) => version.join("."));
-  return [
-    why,
-    next
-      ? `Once ${next.version} is finalized, no later run heals an older release.`
-      : "This is left to a later run.",
-    ...(versions.length > 0
-      ? [`Published without a tag: ${versions.join(", ")}.`]
-      : []),
-    ...(next
-      ? [
-          "To heal older releases, solve this and run plan again before this release goes on.",
-        ]
-      : []),
-  ].join("\n  ");
+  const lines = next
+    ? [
+        ...lostWith(next, found),
+        "To heal older releases, solve this and run plan again before this release goes on.",
+      ]
+    : ["This is left to a later run.", ...withoutTag(found)];
+  return [why, ...lines].join("\n  ");
 }
 
 /** Looks up the GitHub release of a tag, and asks only once if the project has none at all. */

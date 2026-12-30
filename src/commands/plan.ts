@@ -93,6 +93,7 @@ export async function plan({
     published,
     log,
     next,
+    dryRun,
   });
   const files = target && openPlanDir(planDir);
   if (files) {

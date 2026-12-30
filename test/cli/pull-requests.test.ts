@@ -145,29 +145,28 @@ test("without a release GitHub is asked only about healing", async () => {
   ]);
 });
 
-for (const [name, request, answer] of [
-  ["is down", "GET /repos/*", 503],
-  ["is rate limited", "GET /repos/*", "rate limit"],
-  ["refuses the token", "GET /repos/*", 401],
-  ["allows no pull requests", "GET /repos/octo/cat/commits/*", 403],
-  ["does not know the commits", "GET /repos/*", 404],
+const COMMITS = "GET /repos/octo/cat/commits*";
+const COMPARE = "GET /repos/octo/cat/compare/*";
+// Only the pull request data fails. When releases to heal cannot be looked for either, plan stops,
+// which heal-plan.test.ts tests.
+for (const [name, requests, answer] of [
+  ["is down", [COMMITS, COMPARE], 503],
+  ["is rate limited", [COMMITS, COMPARE], "rate limit"],
+  ["refuses the token", [COMMITS, COMPARE], 401],
+  ["allows no pull requests", ["GET /repos/octo/cat/commits/*"], 403],
+  ["does not know the commits", [COMMITS, COMPARE], 404],
   [
     "answers nonsense",
-    "GET /repos/*",
+    [COMMITS, COMPARE],
     { status: 200, body: { commits: "none" } },
   ],
 ] as const) {
-  test(`plan warns and continues when GitHub ${name}`, async () => {
-    server.fail(request, answer);
+  test(`plan warns and continues when GitHub ${name} for pull request data`, async () => {
+    for (const request of requests) server.fail(request, answer);
     const { exitCode, stdout, stderr, read } = await plan();
     expect(exitCode).toBe(0);
     expect(stdout).toBe("1.1.0\n");
-    // Looking for releases to heal is the only other thing that can fail.
-    const healing = request === "GET /repos/*" ? 1 : 0;
-    expect(stderr.match(/warning: Releases to heal/g) ?? []).toHaveLength(
-      healing,
-    );
-    expect(stderr.match(/warning: /g)).toHaveLength(1 + healing);
+    expect(stderr.match(/warning: /g)).toHaveLength(1);
     expect(stderr).toContain("warning: Some pull request data is missing");
     expect(stderr).toContain(`${server.url}/repos/octo/cat/`);
     expect(stderr).not.toContain(TOKEN);

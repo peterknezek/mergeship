@@ -1,5 +1,5 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plan } from "../../src/core/schema.ts";
 import { type GitHubRelease, startServer } from "../server/server.ts";
@@ -217,6 +217,8 @@ for (const [path, answer] of [
   ["releases/tags/v1.2.0", 403],
   ["releases", 404],
   ["releases/tags/*", "rate limit"],
+  // All of it.
+  ["*", 503],
 ] as const) {
   test(`${answer} for ${path} leaves healing to a later run`, async () => {
     const { made } = unfinalized();
@@ -229,30 +231,42 @@ for (const [path, answer] of [
     expect(planOf(made).heal).toEqual([]);
   });
 
-  test(`${answer} for ${path} warns that a new release ends healing`, async () => {
+  test(`${answer} for ${path} stops a new release`, async () => {
     const { made } = unfinalized();
     made.commit("fix: d");
     server.fail(`GET ${API}/${path}`, answer);
     const { exitCode, stdout, stderr } = await plan(made);
-    expect(exitCode).toBe(0);
-    expect(stdout).toBe("1.2.1\n");
-    expect(stderr).toMatch(/warning: Releases to heal cannot be looked for/);
-    expect(stderr).not.toContain("left to a later run");
+    expect(exitCode).toBe(4);
+    expect(stdout).toBe("");
+    expect(stderr).toMatch(/error: Releases to heal cannot be looked for/);
     expect(stderr).toContain(
       "Once 1.2.1 is finalized, no later run heals an older release.",
     );
     expect(stderr).toContain("Published without a tag: 1.1.0.");
-    expect(stderr).toContain("run plan again before this release goes on");
-    expect(planOf(made).heal).toEqual([]);
+    expect(stderr).toContain("Nothing was changed.");
+    expect(existsSync(join(made.path, ".mergeship/plan.json"))).toBe(false);
   });
 }
 
-test("a warning names no version if every published one has its tag", async () => {
+test("a dry run only warns that a new release ends healing", async () => {
+  const { made } = unfinalized();
+  made.commit("fix: d");
+  server.fail(`GET ${API}/releases/tags/v1.2.0`, 403);
+  const { exitCode, stdout, stderr } = await plan(made, {}, "--dry-run");
+  expect(exitCode).toBe(0);
+  expect(stdout).toBe("1.2.1\n");
+  expect(stderr).toMatch(/warning: Releases to heal cannot be looked for/);
+  expect(stderr).toContain("Published without a tag: 1.1.0.");
+  expect(stderr).toContain("run plan again before this release goes on");
+});
+
+test("the error names no version if every published one has its tag", async () => {
   const { made } = unfinalized();
   made.git("tag", "v1.1.0", "HEAD~2");
   made.commit("fix: d");
   server.fail(`GET ${API}/releases/tags/v1.2.0`, 403);
-  const { stderr } = await plan(made);
+  const { exitCode, stderr } = await plan(made);
+  expect(exitCode).toBe(4);
   expect(stderr).toContain("no later run heals an older release");
   expect(stderr).not.toContain("without a tag");
 });

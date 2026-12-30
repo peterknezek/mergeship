@@ -68,6 +68,8 @@ test("a first release has an empty MERGESHIP_PREVIOUS", () => {
 
 test("the command gets no registry token and cannot change the outputs of the step", () => {
   const project = projectWithNotes(`${WRITE_ENV} writeFileSync(output, "a");`);
+  // The local server does not know this repository. Without a tag there is nothing to look up in it.
+  project.git("tag", "--delete", "v1.2.4");
   const files = Object.fromEntries(
     ["OUTPUT", "ENV", "PATH", "STATE", "STEP_SUMMARY"].map((name) => [
       `GITHUB_${name}`,
@@ -86,7 +88,7 @@ test("the command gets no registry token and cannot change the outputs of the st
   // The guide says that the environment is inherited, and forbids only one that can write.
   expect(env.GITHUB_TOKEN).toBe("github-token-of-a-test");
   expect(readFileSync(join(project.folder, "OUTPUT"), "utf8")).toContain(
-    "1.3.0",
+    "1.0.0",
   );
 });
 
