@@ -226,9 +226,11 @@ Reference pattern:
 A commit is breaking if either is true:
 
 - The header has `!` before the colon.
-- Any line of the body starts with `BREAKING CHANGE:` or `BREAKING-CHANGE:`. The text after it, up to the next blank line, is the `breakingNote`.
+- Any line of the body starts with `BREAKING CHANGE:` or `BREAKING-CHANGE:`, in any letter case. The text after it, up to the next blank line, is the `breakingNote`.
 
-The type does not matter. `chore!: drop Node 18` is a breaking change and triggers a major release.
+The line may also be a `* ` bullet, which GitHub makes of each commit in a squash body. Its note ends at the next bullet. An indented line or a `- ` bullet does not count, as in semantic-release.
+
+The type does not matter. `chore!: drop Node 18` is a breaking change and triggers a major release. The footer counts even in a commit that is not conventional, such as a merge commit. Missing a breaking change is worse than releasing a major version too many.
 
 ### Reverts
 
@@ -271,6 +273,7 @@ A commit whose header contains `[skip release]` or `[release skip]` (any letter 
 | `Feat: add thing` | not conventional (uppercase type) |
 | `feat:add thing` | not conventional (no space after colon) |
 | `update stuff` | not conventional |
+| `update stuff` with a `BREAKING CHANGE:` line in the body | not conventional, but breaking |
 
 A body that makes a `fix` breaking:
 
@@ -283,8 +286,8 @@ Move handlers to the default export.
 
 ### Squash and merge commits
 
-- **Squash merge.** GitHub puts the PR title in the header and, depending on repository settings, the list of original commits in the body. Only the header and `BREAKING CHANGE:` lines are read. Bullet lines such as `* feat: something` in the body do not count as commits, and a skip marker in them has no effect.
-- **Merge commit.** The merge commit itself is not conventional and is ignored. The commits it brings in are in the range and are parsed one by one.
+- **Squash merge.** GitHub puts the PR title in the header and, depending on repository settings, the list of original commits in the body. Only the header and `BREAKING CHANGE:` lines are read, also when such a line is a `* ` bullet. Bullet lines such as `* feat: something` in the body do not count as commits, and a skip marker in them has no effect.
+- **Merge commit.** The merge commit itself is not conventional and is ignored, unless its body has a `BREAKING CHANGE:` line. The commits it brings in are in the range and are parsed one by one.
 - **Rebase merge.** Every commit is parsed one by one.
 
 Because squash merging makes the PR title the only input, the setup guide recommends a PR title check and squash settings that use the PR title as the commit message.
@@ -310,7 +313,7 @@ The next version is the last release version incremented by the highest bump fou
 | `perf` | patch |
 | Revert of a commit outside the range | patch |
 | Any other type (`docs`, `chore`, `ci`, `test`, `refactor`, `style`, `build`) | none |
-| Not conventional | none |
+| Not conventional and not breaking | none |
 | Marked `[skip release]` and not breaking | none |
 
 The release bump is the highest bump of all commits in the range: major over minor over patch over none. If it is none, there is no release: plan sets `released` to `false` and exits with success.
@@ -829,7 +832,12 @@ How plan finds them:
 
 With no finalized release, nothing is healed. This keeps mergeship from tagging a project's old hand-published versions when it is adopted. The cost is that if the very first release fails to finalize, that job must be re-run by hand.
 
-If GitHub releases cannot be read, plan logs a warning and heals nothing in this run. A new release still goes on. Finalizing it makes it the highest finalized release, so no later run looks at the older ones again. The warning therefore says so, names the published versions without a tag, and asks to run plan again before the release goes on. With nothing new to release, a later run looks again.
+If a request for this fails, what happens depends on whether there is something new to release:
+
+- **A new release:** plan stops with exit code 4. Finalizing the new release would make it the highest finalized one, so no later run would look at the older ones again. The error says so and names the published versions without a tag.
+- **Nothing new, or a dry run:** plan logs a warning and heals nothing in this run. A later run looks again.
+
+Without a GitHub token, plan does not look at all and goes on. It warns if a published version without a tag would be lost.
 
 Healed releases get default notes for their own commit range. Plan renders them, because finalize has no checkout. The notes command is not run for a healed release.
 
@@ -902,7 +910,7 @@ error: npm rejected the publish of mocks-to-msw@1.3.0 (403 Forbidden).
 
 - Do not roll back by deleting a tag or unpublishing a version. The design avoids needing rollback; a cleanup step that itself can fail makes things worse.
 - Do not retry a publish automatically more than the confirm loop in section 9. A second upload attempt after an ambiguous failure can itself fail with “version exists”; the idempotency check on re-run handles that case properly.
-- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal. A later run repeats that only if nothing new was released in between (section 10).
+- Do not swallow an error to keep the pipeline green. The only failures that are downgraded to warnings are the notes command, optional pull request enrichment, and looking for releases to heal when there is nothing new to release (section 10).
 
 ## 12. GitHub Actions
 
@@ -1337,7 +1345,7 @@ The build runs dependency code. It gets the publish identity because it must, an
 - `main` is protected: pull request required, status checks required, no force push.
 - Tags matching `v*` are protected: only the release workflow can create them.
 - Every action used in mergeship’s own workflows is pinned by commit SHA and updated by a bot.
-- `SECURITY.md` names a private channel for reports (GitHub private vulnerability reporting) and a response time.
+- `SECURITY.md` names a private channel for reports (GitHub private vulnerability reporting), and says that volunteers maintain the project and promise no response time.
 - Code scanning and dependency review run on every pull request.
 - The release of mergeship uses mergeship, with the same three jobs it tells users to copy.
 
@@ -1670,8 +1678,6 @@ These are intended and go into the migration guide.
 | `[skip release]` on a revert in the range | The reverted commit still counts | The pair still cancels out |
 | `!` before the colon | Not recognised; the commit gives no release | Breaking; the release is major |
 | `BREAKING-CHANGE:` footer | Not recognised | Breaking; the release is major |
-| Breaking change footer in lowercase, or as a `* ` bullet | Breaking | Ignored; the footer is uppercase and starts its line |
-| `BREAKING CHANGE:` footer on a non-conventional commit | Breaking | Ignored with the commit |
 | Revert that names no SHA, such as from GitHub’s revert button | Ignored; the reverted commit still counts | Matched by header; a patch if the commit is outside the range |
 | Revert with a SHA whose header has GitHub’s added number | Not paired; the reverted commit still counts | The pair cancels out |
 | `Reapply "…"`, which newer git versions write for a revert of a revert | Not recognised; the restored commit gives no release | A revert like any other: the original commit counts again, or a patch if the revert is outside the range |

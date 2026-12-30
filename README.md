@@ -125,7 +125,7 @@ Copy [`examples/preview.yml`](examples/preview.yml) to `.github/workflows/previe
 
 - Set `merge-method` to the way you merge: `squash`, `merge` or `rebase`.
 - For a pull request from a fork, the preview is only in the job summary, because the token may not write comments there.
-- A preview for `squash` looks only at the title. A `BREAKING CHANGE:` line that GitHub copies from the description or the commits counts after the merge, but the preview does not show it.
+- A preview for `squash` looks only at the title. A `BREAKING CHANGE:` line that GitHub copies from the description or the commits counts after the merge, but the preview does not show it. The same goes for a description that GitHub copies into a merge commit.
 - A preview uses no npm token, so it does not work for a package that can be read only with a token.
 
 ## Which version comes next
@@ -137,8 +137,9 @@ Copy [`examples/preview.yml`](examples/preview.yml) to `.github/workflows/previe
 | `feat!: …`, or any type with `!` | `2.0.0` |
 | Any type with a line that starts with `BREAKING CHANGE:` in the message | `2.0.0` |
 | `docs: …`, `chore: …` and every other type | No release |
-| A message that is not a Conventional Commit | No release. mergeship lists it as a warning |
+| A message that is not a Conventional Commit, without such a line | No release. mergeship lists it as a warning |
 
+- `BREAKING CHANGE:` counts in any letter case, in merge commits, and as a `* ` bullet in the message of a squash merge.
 - The biggest change wins. The first release is always `1.0.0`.
 - Below `1.0.0` the rules are the same: a breaking change after `0.4.2` gives `1.0.0`.
 - The last release comes from the release tags and from npm. The `version` in `package.json` is ignored, and mergeship commits nothing.
@@ -303,7 +304,7 @@ Every error says what happened, what was changed, and what to do next. Usually y
 | `finalize` of the **first release** | **Run the failed jobs again yourself.** The next merge does not heal it |
 
 - The plan is kept for 7 days, so run failed jobs again within that time. For a first release that is older, create the tag and the GitHub release by hand on the commit it was built from.
-- If `plan` warns that releases to heal cannot be looked for, GitHub did not answer. The new release goes on, and after it the older ones are no longer healed. If the warning names a version without a tag, cancel the run before `publish`, and run it again later.
+- If `plan` stops because releases to heal cannot be looked for, a request to GitHub or npm failed. Run it again later. It does not go on, because after a new release the older ones are no longer healed.
 - "Not published, because a higher version is already released" on an old run needs no action. The higher version contains its commits.
 
 ### Protected tags

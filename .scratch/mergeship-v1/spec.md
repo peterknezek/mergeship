@@ -27,7 +27,7 @@ Setup is one workflow file copied from the README, with no config file. Version 
 3. As a maintainer, I want merges without a releasable commit to finish successfully without a release, so that a docs change does not turn the pipeline red.
 4. As a maintainer, I want to be told which commits led to no release, so that I can spot a badly written commit message.
 5. As a maintainer, I want any breaking change to give a major version whatever its commit type, so that users can trust version numbers.
-6. As a maintainer, I want a non-conventional commit to be reported and ignored, so that one malformed message does not stop a release.
+6. As a maintainer, I want a non-conventional commit without a breaking change to be reported and ignored, so that one malformed message does not stop a release.
 7. As a maintainer, I want a commit and its revert to cancel out when neither has been released, so that the version and notes describe only what ships.
 8. As a maintainer, I want reverts made with GitHub's revert button to be recognised, so that squash-merged reverts work too.
 9. As a maintainer, I want a revert of a revert to restore the original commit, so that a change that is back in the code is released.
@@ -130,6 +130,7 @@ Setup is one workflow file copied from the README, with no config file. Version 
 - Revert pairs are removed first, from the newest revert to the oldest, and skipped commits second.
 - Reverts match by SHA when it is given, otherwise by exact header. GitHub's added pull request number and any skip marker are disregarded in the match.
 - The skip marker counts only in the header and is ignored, with a warning, on a breaking change.
+- A breaking change footer counts in any letter case, as a `* ` bullet, and in a commit that is not conventional.
 
 ### Plan
 
@@ -142,7 +143,7 @@ Setup is one workflow file copied from the README, with no config file. Version 
 
 - Finalize checks the release branch, heals, confirms the publish, creates the tag, then creates the GitHub release. It writes through the GitHub API and needs no checkout.
 - A release needs healing if its tag or GitHub release is missing and it is higher than the highest finalized release. With no finalized release, nothing is healed.
-- If GitHub releases cannot be read, plan warns and leaves healing to a later run.
+- If releases to heal cannot be looked for, plan stops when a new release is due, because no later run would heal the older ones. With nothing new to release, it warns and leaves healing to a later run.
 - The standard workflow runs finalize after a successful publish, or when there is nothing to publish and something to heal. It never runs after a failed or cancelled publish.
 
 ### Interface

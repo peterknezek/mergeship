@@ -42,8 +42,6 @@ This table compares the default rules of semantic-release 26.0.3 with mergeship.
 | --- | --- | --- |
 | `!` before the colon, such as `feat!: …` | Not recognised. The commit gives no release | Breaking: a major version |
 | A line that starts with `BREAKING-CHANGE:`, with a hyphen | Not recognised | Breaking: a major version |
-| `breaking change:` in lowercase, or as a `* ` bullet | Breaking | **Ignored.** Write it in capitals at the start of a line |
-| `BREAKING CHANGE:` in a commit that is not a Conventional Commit, such as a merge commit | Breaking | **Ignored** with the commit |
 | `[skip release]` on a breaking change | Skipped | Ignored, with a warning: a major version |
 | `[skip release]` below the first line | Skipped | Ignored. Only the first line counts |
 | `[skip release]` on the revert of an unreleased commit | The reverted commit still counts | The two cancel each other out |
@@ -54,7 +52,7 @@ This table compares the default rules of semantic-release 26.0.3 with mergeship.
 | `FEAT:` and `FIX:` in capitals | Minor and patch | **Ignored.** Types are lowercase |
 | Empty scope, or a scope with parentheses | Accepted | **Ignored** |
 
-The bold rows can hide a change that semantic-release would have released. mergeship lists commits it ignores for their form as a warning in the log and in the job summary. It does not warn about a breaking change in lowercase or in a bullet.
+The bold rows can hide a change that semantic-release would have released. mergeship lists commits it ignores for their form as a warning in the log and in the job summary.
 
 Every row comes from a real run of semantic-release. The commits and results are in [`test/fixtures/semantic-release/`](../test/fixtures/semantic-release/README.md).
 
