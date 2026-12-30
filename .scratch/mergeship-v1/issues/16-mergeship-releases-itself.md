@@ -4,20 +4,20 @@
 
 **Blocked by:** 14; going live needs 15
 
-**Status:** needs-user: license, accounts and the first live release
+**Status:** needs-user: accounts and the first live release
 
 - [ ] The release workflow plans, builds and tests every binary, publishes, finalizes and uploads assets with attestations
 - [x] It bootstraps from source, and can only be started by hand until the maintainer enables it
 - [x] The moving major tag is updated by its own small workflow
-- [ ] The npm package holds one bundled file, the license and the README
+- [x] The npm package holds one bundled file, the license and the README
 - [ ] Live: two real releases with no manual step (needs the maintainer)
 
 ## Comments
 
-**Two boxes besides the live one are open:**
+**One box besides the live one is open:**
 
 - The release workflow has not run on GitHub. Locally, `test/release` runs its plan, attest (without the attest action), publish, finalize, assets, healed and major tag jobs against the local server, with the real npm and `gh`, and then the installer accepts the result. The build and package jobs were tried only by hand on `darwin-arm64`.
-- The npm package cannot be made yet, because there is no license. `bun run pack` names what is missing. With stand-ins for README and license it holds exactly those two, `dist/mergeship.js` and `package.json`.
+- `bun run pack` makes the npm package since 2026-12-30, with exactly `LICENSE`, `README.md`, `dist/mergeship.js` and `package.json`.
 
 ### Enabling it, in this order
 

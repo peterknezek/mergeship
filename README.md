@@ -4,7 +4,7 @@ mergeship releases your npm package when you merge. It reads the commits since t
 
 > [!WARNING]
 > **mergeship is not released yet, so the workflow below does not work today.**
-> The name, the license and the path of the actions are not final. `owner/mergeship` stands for the future repository.
+> The name and the path of the actions are not final. `owner/mergeship` stands for the future repository.
 > All tests so far run on a developer's machine against a local stand-in for GitHub and npm. See [what is not proven yet](#what-is-not-proven-yet).
 > You can already [try the planning step](#try-it-on-your-computer) on your own project. It changes nothing.
 
@@ -546,4 +546,4 @@ mergeship has not made a real release. These points wait for a trial with real a
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)
 
-mergeship sends nothing to anyone but GitHub and your registry. A license is not chosen yet.
+mergeship sends nothing to anyone but GitHub and your registry. It is under the [MIT license](LICENSE).

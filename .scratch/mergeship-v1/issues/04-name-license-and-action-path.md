@@ -7,6 +7,10 @@
 **Status:** needs-user: decisions and accounts
 
 - [ ] Final name checked on GitHub and npm, and the npm name registered
-- [ ] License chosen
+- [x] License chosen: MIT
 - [ ] Action path confirmed; until then the guide's `action/<command>` layout is assumed
 - [ ] Branch and `v*` tag protection set up
+
+## Comments
+
+Looked up on 2026-12-30: `mergeship` is free on npm. The GitHub account `mergeship` is taken, without public repositories, so an organization of that name is not possible. Other things with the name: an open-source contribution platform (`Coder-s-OG-s/MergeShip`, 24 stars), a game project (`sonsegajp/mergeship`) and a Shopify app that merges orders. This is no trademark search.

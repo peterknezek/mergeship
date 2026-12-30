@@ -1662,7 +1662,7 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 - [ ] **Repository path of the actions.** `owner/name/action/plan@v1` as in this guide, or a root `action.yml` with a `command` input so the action can be listed in the Marketplace. Milestone 5.
 - [ ] **Placeholder version in `package.json`.** `0.0.0-development` as semantic-release projects use, or leave the field as it is. Milestone 2.
 - [x] **Lightweight or annotated tags.** Decided on 2026-12-29: lightweight, as section 10 describes. The Git refs API creates them in one call; annotated tags need two calls and a tagger identity. An annotated tag that someone made by hand on the planned SHA is accepted.
-- [ ] **License.** MIT is assumed. Milestone 0.
+- [x] **License.** Decided on 2026-12-30: MIT.
 - [ ] **Minimum supported Bun version** for the npm package. Milestone 5.
 
 ### Known differences from semantic-release

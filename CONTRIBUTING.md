@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. mergeship is not released yet, and no license is chosen. Please open an issue before you write a larger change.
+Thank you for helping. mergeship is not released yet. It is under the [MIT license](LICENSE), and so is what you contribute. Please open an issue before you write a larger change.
 
 Report security problems [privately](SECURITY.md), not in an issue.
 
