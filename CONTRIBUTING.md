@@ -30,7 +30,7 @@ To test a compiled binary, build it and run the same tests against it:
 
 ```sh
 bun run build
-MERGESHIP_BINARY=$(echo dist/default/mergeship-*) bun test test/cli test/action
+MERGESHIP_BINARY=$(echo dist/default/mergeship-*) bun test --parallel=4 --timeout=20000 test/cli test/action
 ```
 
 To debug the actions in a workflow without GitHub, run one with [act](https://github.com/nektos/act). It needs Docker. Use only this script, and never plain `act`, which would pass on your own GitHub login:

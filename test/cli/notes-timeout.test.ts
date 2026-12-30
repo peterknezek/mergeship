@@ -60,21 +60,25 @@ test("endless output on one line does not fill the memory", () => {
   expect(result.stderr.length).toBeLessThan(10_000);
 });
 
-test("when mergeship is stopped, the command is too", async () => {
-  const project = projectWithNotes(
-    `${START_TREE} writeFileSync(import.meta.dir + "/ready", input); await Bun.sleep(60_000);`,
-  );
-  const running = project.start();
-  while (!existsSync(join(project.folder, "ready"))) await Bun.sleep(20);
-  running.kill("SIGTERM");
-  await running.exited;
-  expect(running.signalCode).toBe("SIGTERM");
-  const input = readFileSync(join(project.folder, "ready"), "utf8");
-  expect(existsSync(dirname(input))).toBe(false);
-  const pids = pidsIn(project.folder);
-  expect(pids).toHaveLength(2);
-  for (const pid of pids) expect(await isGone(pid)).toBe(true);
-  expect(() =>
-    readFileSync(join(project.path, ".mergeship/plan.json")),
-  ).toThrow();
-});
+// Windows has no signals: there a stopped program ends at once, and cannot clean up.
+test.skipIf(process.platform === "win32")(
+  "when mergeship is stopped, the command is too",
+  async () => {
+    const project = projectWithNotes(
+      `${START_TREE} writeFileSync(import.meta.dir + "/ready", input); await Bun.sleep(60_000);`,
+    );
+    const running = project.start();
+    while (!existsSync(join(project.folder, "ready"))) await Bun.sleep(20);
+    running.kill("SIGTERM");
+    await running.exited;
+    expect(running.signalCode).toBe("SIGTERM");
+    const input = readFileSync(join(project.folder, "ready"), "utf8");
+    expect(existsSync(dirname(input))).toBe(false);
+    const pids = pidsIn(project.folder);
+    expect(pids).toHaveLength(2);
+    for (const pid of pids) expect(await isGone(pid)).toBe(true);
+    expect(() =>
+      readFileSync(join(project.path, ".mergeship/plan.json")),
+    ).toThrow();
+  },
+);

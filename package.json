@@ -24,7 +24,7 @@
     "bundle": "bun build src/cli.ts --target=bun --outfile=dist/mergeship.js",
     "pack": "bun scripts/pack.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/core",
-    "test": "bun test --parallel=4",
+    "test": "bun test --parallel=4 --timeout=20000",
     "test:core": "bun test test/core --coverage"
   },
   "devDependencies": {

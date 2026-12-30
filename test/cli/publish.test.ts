@@ -529,7 +529,9 @@ test("the token is masked in what a script prints, and in no file", async () => 
 
 test("text from the project cannot pose as a command to GitHub Actions", async () => {
   const made = project("npm", {
-    scripts: { prepublishOnly: "echo '::error::x'; echo '##[error]y'; exit 1" },
+    scripts: {
+      prepublishOnly: `node -e "console.log('::error::x'); console.log('##[error]y'); process.exit(1)"`,
+    },
   });
   const { exitCode, stderr } = await publishAt(server, made);
   expect(exitCode).toBe(4);

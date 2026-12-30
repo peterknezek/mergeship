@@ -51,6 +51,10 @@ const SURROUNDINGS =
 const HOME = mkdtempSync(join(tmpdir(), "mergeship-home-"));
 process.on("exit", () => rmSync(HOME, { recursive: true, force: true }));
 
+/** Maintenance in the background would change a repository while a test looks at its files. */
+const GIT_CONFIG = join(HOME, "gitconfig-of-a-test");
+writeFileSync(GIT_CONFIG, "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n");
+
 /**
  * The developer's own git settings, tokens, and any surrounding git hook or CI job must not affect
  * a test.
@@ -72,7 +76,7 @@ export function cleanEnv(): Record<string, string | undefined> {
     HTTP_PROXY: "http://127.0.0.1:1",
     HTTPS_PROXY: "http://127.0.0.1:1",
     NO_PROXY: "127.0.0.1",
-    GIT_CONFIG_GLOBAL: join(tmpdir(), "mergeship-no-such-config"),
+    GIT_CONFIG_GLOBAL: GIT_CONFIG,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Octo Cat",
     GIT_AUTHOR_EMAIL: "octocat@example.com",

@@ -53,7 +53,9 @@ test("the command runs in the repository root, with the documented variables", (
     MERGESHIP_PREVIOUS: "1.2.4",
     AGENT_API_KEY: "key",
   });
-  expect(realpathSync(env.cwd)).toBe(realpathSync(project.path));
+  // Only the native one makes a short name of Windows long, such as RUNNER~1.
+  const { native } = realpathSync;
+  expect(native(env.cwd)).toBe(native(project.path));
   // Nothing is left behind.
   expect(existsSync(env.MERGESHIP_INPUT)).toBe(false);
   expect(existsSync(env.MERGESHIP_OUTPUT)).toBe(false);
