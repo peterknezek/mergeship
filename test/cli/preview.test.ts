@@ -45,6 +45,7 @@ for (const [method, own, base, version] of [
   ["merge", ["fix: x"], ["feat: unreleased"], "1.3.0"],
   ["rebase", ["feat: x"], ["fix: unreleased"], "1.3.0"],
   ["merge", ['Revert "feat: b"'], ["feat: b", "fix: c"], "1.2.5"],
+  ["merge", ["Oops\n\nBREAKING CHANGE: x"], [], "2.0.0"],
 ] as const) {
   test(`${method} of ${own} on top of ${base.join() || "the last release"} gives ${version}`, async () => {
     const project = pullRequest({ own: [...own], base: [...base] });
@@ -58,6 +59,18 @@ for (const [method, own, base, version] of [
     expect(head.summary()).toBe(merged.summary());
   });
 }
+
+test("a counted commit without a type does not break the preview", async () => {
+  const flags = ["--merge-method", "squash", "--pr-title", 'Revert "feat: a"'];
+  const { exitCode, stdout } = await preview(
+    server,
+    pullRequest({ own: ["x"] }),
+    flags,
+    NO_TOKEN,
+  );
+  expect(exitCode).toBe(0);
+  expect(stdout).toBe("1.2.5\n");
+});
 
 test("the event names the release branch, so GitHub is not asked for it", async () => {
   const file = join(tempFolder(), "event.json");

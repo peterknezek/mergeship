@@ -31,6 +31,7 @@ const examples: [string[], Bump][] = [
     "patch",
   ],
   // Bump rules without an example.
+  [["update readme\n\nBREAKING CHANGE: b"], "major"],
   [['Revert "docs: released"'], "patch"],
   [["revert: docs: released"], "patch"],
   [['Revert "feat: released" [skip release]'], "none"],

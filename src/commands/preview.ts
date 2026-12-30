@@ -132,7 +132,9 @@ async function decide(
       next,
       bump,
       previous: last?.version.join("."),
-      reason: whyNothing(changes.commits.slice(before.length), range, method),
+      reason: next
+        ? ""
+        : whyNothing(changes.commits.slice(before.length), range, method),
       // Without a link to the changes, because the new tag does not exist yet.
       notes: next
         ? defaultNotes(range.counted, {

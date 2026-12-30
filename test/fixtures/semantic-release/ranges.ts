@@ -28,9 +28,6 @@ const REVERT_NUMBER =
 const REVERT_SCOPE = "every commit of type `revert` is a revert";
 const REAPPLY = "`Reapply` is a revert of a revert";
 const FOOTER_HYPHEN = "`BREAKING-CHANGE:` is a breaking change footer";
-const FOOTER_EXACT =
-  "a breaking change footer is uppercase and starts its line";
-const FOOTER_CONVENTIONAL = "a non-conventional commit is ignored";
 const LOWERCASE = "a type is lowercase";
 const SCOPE = "a scope is not empty and has no parentheses";
 
@@ -142,31 +139,21 @@ export const ranges: Range[] = [
     ["fix: a\n\nBREAKING-CHANGE: b"],
     differs("2.0.0", FOOTER_HYPHEN),
   ),
-  range(
-    "lowercase breaking change footer",
-    ["fix: a\n\nbreaking change: b"],
-    differs("1.2.4", FOOTER_EXACT),
-  ),
+  range("lowercase breaking change footer", ["fix: a\n\nbreaking change: b"]),
   range("breaking change without a colon", ["fix: a\n\nBREAKING CHANGE b"]),
   range("breaking change inside a line", [
     "fix: a\n\nThis is a BREAKING CHANGE: b",
   ]),
   range("indented breaking change", ["fix: a\n\n  BREAKING CHANGE: b"]),
-  range(
-    "breaking change footer on a non-conventional commit",
-    ["update stuff\n\nBREAKING CHANGE: b"],
-    differs(null, FOOTER_CONVENTIONAL),
-  ),
-  range(
-    "breaking change footer on a merge commit",
-    ["Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b"],
-    differs(null, FOOTER_CONVENTIONAL),
-  ),
-  range(
-    "breaking change footer on a capitalised type",
-    ["Feat: a\n\nBREAKING CHANGE: b"],
-    differs(null, FOOTER_CONVENTIONAL),
-  ),
+  range("breaking change footer on a non-conventional commit", [
+    "update stuff\n\nBREAKING CHANGE: b",
+  ]),
+  range("breaking change footer on a merge commit", [
+    "Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b",
+  ]),
+  range("breaking change footer on a capitalised type", [
+    "Feat: a\n\nBREAKING CHANGE: b",
+  ]),
 
   // Reverts of a commit in the range.
   range("feat and its revert", ["feat: a", revertOf("feat: a", 0)]),
@@ -297,11 +284,9 @@ export const ranges: Range[] = [
   range("fix with a breaking change footer in the squash body", [
     "fix: a (#1)\n\n* feat: b\n\nBREAKING CHANGE: c\n\n* docs: d",
   ]),
-  range(
-    "fix with a breaking change bullet in the squash body",
-    ["fix: a (#1)\n\n* BREAKING CHANGE: b"],
-    differs("1.2.4", FOOTER_EXACT),
-  ),
+  range("fix with a breaking change bullet in the squash body", [
+    "fix: a (#1)\n\n* BREAKING CHANGE: b",
+  ]),
   range("fix with a dashed breaking change bullet in the squash body", [
     "fix: a (#1)\n\n- BREAKING CHANGE: b",
   ]),

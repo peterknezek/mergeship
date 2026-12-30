@@ -83,6 +83,33 @@ const footers: [string, string, string | undefined][] = [
   ],
   ["a footer after an exclamation mark", "feat!: a\n\nBREAKING CHANGE: b", "b"],
   ["a footer without text", "fix: a\n\nBREAKING CHANGE:\n\nb", undefined],
+  ["a footer in lowercase", "fix: a\n\nbreaking change: b", "b"],
+  ["a footer as a squash bullet", "fix: a\n\n* BREAKING CHANGE: b", "b"],
+  [
+    "a squash bullet between others",
+    "fix: a\n\n* fix: b\n* Breaking change: c\n  d\n* docs: e",
+    "c\n  d",
+  ],
+  [
+    "two squash bullets",
+    "fix: a\n\n* BREAKING CHANGE: b\n* BREAKING CHANGE: c",
+    "b\n\nc",
+  ],
+  [
+    "a footer with a list",
+    "fix: a\n\nBREAKING CHANGE: these are gone:\n* b\n* c",
+    "these are gone:\n* b\n* c",
+  ],
+  [
+    "a footer on a non-conventional commit",
+    "update stuff\n\nBREAKING CHANGE: b",
+    "b",
+  ],
+  [
+    "a footer on a merge commit",
+    "Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b",
+    "b",
+  ],
 ];
 
 for (const [name, message, note] of footers) {
@@ -95,12 +122,11 @@ for (const [name, message, note] of footers) {
 
 for (const message of [
   "fix: a breaking change",
-  "fix: a\n\nbreaking change: b",
-  "fix: a\n\n* BREAKING CHANGE: b",
+  "fix: a\n\n- BREAKING CHANGE: b",
   "fix: a\n\n  BREAKING CHANGE: b",
   "fix: a\n\nThis is a BREAKING CHANGE: b",
   "fix: a\n\nBREAKING CHANGE b",
-  "update stuff\n\nBREAKING CHANGE: b",
+  "BREAKING CHANGE: b",
 ]) {
   test(`not breaking: ${JSON.stringify(message)}`, () => {
     const commit = parseMessage(message);
@@ -118,6 +144,10 @@ const skips: [string, { skip: boolean; warn: boolean }][] = [
   ["feat: a (#1)\n\n* fix: b [skip release]", { skip: false, warn: false }],
   ["feat!: drop v1 [skip release]", { skip: false, warn: true }],
   ["feat: a [skip release]\n\nBREAKING CHANGE: b", { skip: false, warn: true }],
+  [
+    "update stuff [skip release]\n\nBREAKING CHANGE: b",
+    { skip: false, warn: true },
+  ],
   ["feat!: drop v1", { skip: false, warn: false }],
 ];
 

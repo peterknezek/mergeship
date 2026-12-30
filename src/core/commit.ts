@@ -11,7 +11,12 @@ const REVERTED_SHA = /This reverts commit ([0-9a-f]{7,64})\./;
 const REVERTED_PULL_REQUEST = /^Reverts (?:[\w.-]+\/[\w.-]+)?#(\d+)[ \t]*\r?$/m;
 const PULL_REQUEST = / \(#(\d+)\)$/;
 const SKIP_MARKER = / ?\[(?:skip release|release skip)\]/gi;
-const BREAKING_FOOTER = /(?:^|\n)BREAKING[ -]CHANGE:([\s\S]*)/;
+/**
+ * One paragraph can hold several. As a bullet, which GitHub makes of each commit in a squash merge,
+ * a footer ends at the next bullet.
+ */
+const BREAKING_FOOTERS =
+  /(?:^|\n)(?:\* BREAKING[ -]CHANGE:(?<bullet>(?:(?!\n\* )[\s\S])*)|BREAKING[ -]CHANGE:(?<plain>[\s\S]*))/gi;
 
 /** Never throws: a message that does not match is a non-conventional commit. */
 export function parse({ sha, message }: RawCommit): ParsedCommit {
@@ -20,8 +25,7 @@ export function parse({ sha, message }: RawCommit): ParsedCommit {
   const groups = HEADER.exec(header)?.groups;
   const revert = revertOf(header, groups, body);
 
-  // A non-conventional commit is ignored with its footers. A revert is not ignored.
-  const notes = groups || revert ? breakingNotes(body) : [];
+  const notes = breakingNotes(body);
   const breakingNote = notes.filter(Boolean).join("\n\n");
   const breaking = groups?.bang !== undefined || notes.length > 0;
   const pr = PULL_REQUEST.exec(withoutSkipMarker(header))?.[1];
@@ -89,6 +93,6 @@ function breakingNotes(body: string): string[] {
   return body
     .replaceAll("\r\n", "\n")
     .split(/\n[ \t]*\n/)
-    .flatMap((paragraph) => BREAKING_FOOTER.exec(paragraph)?.[1] ?? [])
-    .map((note) => note.trim());
+    .flatMap((paragraph) => [...paragraph.matchAll(BREAKING_FOOTERS)])
+    .map(({ groups }) => (groups?.bullet ?? groups?.plain ?? "").trim());
 }

@@ -426,6 +426,17 @@
       "expected": "2.0.0"
     },
     {
+      "name": "lowercase breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4e24709d1d86a8491b2b805a180b7ded0b2736f7",
+          "message": "fix: a\n\nbreaking change: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
       "name": "breaking change without a colon",
       "last": "1.2.3",
       "commits": [
@@ -457,6 +468,39 @@
         }
       ],
       "expected": "1.2.4"
+    },
+    {
+      "name": "breaking change footer on a non-conventional commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c9734db03d3290db849226b059397d6a6701c1b8",
+          "message": "update stuff\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer on a merge commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "522afd5bc6b64ef2f30fbcf52a9785d9c6cd77b0",
+          "message": "Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer on a capitalised type",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "d0c5b434f10e0a7751d749184e3aeebd555a31b1",
+          "message": "Feat: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
     },
     {
       "name": "feat and its revert",
@@ -732,6 +776,17 @@
         {
           "sha": "a89cdd0ccc8bfa98c1f57eadbfbffd765c5eba77",
           "message": "fix: a (#1)\n\n* feat: b\n\nBREAKING CHANGE: c\n\n* docs: d"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "fix with a breaking change bullet in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "76626b775bde29e95eb1851c2b8b29f6e597b280",
+          "message": "fix: a (#1)\n\n* BREAKING CHANGE: b"
         }
       ],
       "expected": "2.0.0"
@@ -1147,58 +1202,6 @@
       "mergeship": "2.0.0"
     },
     {
-      "name": "lowercase breaking change footer",
-      "why": "a breaking change footer is uppercase and starts its line",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "4e24709d1d86a8491b2b805a180b7ded0b2736f7",
-          "message": "fix: a\n\nbreaking change: b"
-        }
-      ],
-      "semanticRelease": "2.0.0",
-      "mergeship": "1.2.4"
-    },
-    {
-      "name": "breaking change footer on a non-conventional commit",
-      "why": "a non-conventional commit is ignored",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "c9734db03d3290db849226b059397d6a6701c1b8",
-          "message": "update stuff\n\nBREAKING CHANGE: b"
-        }
-      ],
-      "semanticRelease": "2.0.0",
-      "mergeship": null
-    },
-    {
-      "name": "breaking change footer on a merge commit",
-      "why": "a non-conventional commit is ignored",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "522afd5bc6b64ef2f30fbcf52a9785d9c6cd77b0",
-          "message": "Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b"
-        }
-      ],
-      "semanticRelease": "2.0.0",
-      "mergeship": null
-    },
-    {
-      "name": "breaking change footer on a capitalised type",
-      "why": "a non-conventional commit is ignored",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "d0c5b434f10e0a7751d749184e3aeebd555a31b1",
-          "message": "Feat: a\n\nBREAKING CHANGE: b"
-        }
-      ],
-      "semanticRelease": "2.0.0",
-      "mergeship": null
-    },
-    {
       "name": "feat and its revert by type without a SHA",
       "why": "a revert is matched by header when it names no SHA",
       "last": "1.2.3",
@@ -1324,19 +1327,6 @@
         }
       ],
       "semanticRelease": null,
-      "mergeship": "1.2.4"
-    },
-    {
-      "name": "fix with a breaking change bullet in the squash body",
-      "why": "a breaking change footer is uppercase and starts its line",
-      "last": "1.2.3",
-      "commits": [
-        {
-          "sha": "76626b775bde29e95eb1851c2b8b29f6e597b280",
-          "message": "fix: a (#1)\n\n* BREAKING CHANGE: b"
-        }
-      ],
-      "semanticRelease": "2.0.0",
       "mergeship": "1.2.4"
     },
     {

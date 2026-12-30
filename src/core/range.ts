@@ -8,7 +8,7 @@ export interface Range<C extends ParsedCommit = ParsedCommit> {
   /** Both halves of every revert pair. */
   reverted: C[];
   skipped: C[];
-  /** Not conventional. */
+  /** Not conventional, and neither a revert nor breaking. */
   ignored: C[];
 }
 
@@ -25,7 +25,8 @@ export function classify<C extends ParsedCommit>(commits: C[]): Range<C> {
     // Pairs come first: a skipped revert must still cancel the commit it reverts.
     if (paired.has(commit)) range.reverted.push(commit);
     else if (commit.skip) range.skipped.push(commit);
-    else if (commit.conventional || commit.revert) range.counted.push(commit);
+    else if (commit.conventional || commit.revert || commit.breaking)
+      range.counted.push(commit);
     else range.ignored.push(commit);
   }
   return range;
