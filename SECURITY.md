@@ -14,6 +14,10 @@ Do not open a public issue or pull request for it. Do not put real tokens in the
 
 If there is no such button, private reporting is not turned on yet. Then open an issue that only asks for it, without any details.
 
+## What to expect
+
+Volunteers maintain mergeship in their free time. There is no promised response time, for an answer or for a fix. If a problem affects you now, do not wait: stop using the affected part.
+
 ## Supported versions
 
 mergeship is not released yet. Until then, only the newest commit on `main` gets fixes. After the first release, this will be the newest version.
