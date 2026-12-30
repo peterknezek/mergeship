@@ -1,4 +1,10 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { PackageManager } from "../../src/core/publisher.ts";
 import {
@@ -128,10 +134,16 @@ export async function packed(upload: Recorded | undefined) {
   };
 }
 
+/**
+ * The strictest shell there is. As `sh` on Debian and Ubuntu, dash drops every variable whose name
+ * it could not have set, such as `npm_config_//host/:_authToken`.
+ */
+const SHELL = existsSync("/bin/dash") ? "/bin/dash" : "/bin/sh";
+
 /** Puts a shell script in front of the PATH, in place of a program. Not for Windows. */
 function inPlaceOf(tool: PackageManager, script: string): Env {
   const file = join(tempFolder(), tool);
-  writeFileSync(file, `#!/bin/sh\n${script}\n`);
+  writeFileSync(file, `#!${SHELL}\n${script}\n`);
   chmodSync(file, 0o755);
   return { PATH: `${dirname(file)}:${process.env.PATH}` };
 }
@@ -140,7 +152,10 @@ function inPlaceOf(tool: PackageManager, script: string): Env {
 export const pretending = (tool: PackageManager, version: string): Env =>
   inPlaceOf(tool, `echo ${version}`);
 
-/** The real package manager, which also writes down its command lines. */
+/**
+ * The real package manager, which also writes down its command lines. It starts through a script,
+ * as a pnpm does that pnpm itself installed.
+ */
 export function watched(tool: PackageManager) {
   const log = join(tempFolder(), "arguments");
   const real = Bun.which(tool);

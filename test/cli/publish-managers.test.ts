@@ -122,6 +122,27 @@ for (const manager of MANAGERS) {
     },
   );
 
+  // Bun has settings of its own, and newer versions of pnpm take only logins from this file.
+  if (manager === "npm")
+    real(`${manager} keeps the settings of the user`, async () => {
+      const home = tempFolder();
+      const file = join(home, ".npmrc");
+      writeFileSync(file, "ignore-scripts=true");
+      const scripts = { prepublishOnly: "exit 1" };
+      const envs = [
+        { HOME: home, USERPROFILE: home },
+        { NPM_CONFIG_USERCONFIG: file },
+      ];
+      for (const env of envs) {
+        server.reset();
+        const made = project(manager, { scripts });
+        const all = { ...env, NPM_TOKEN: TOKEN };
+        const { exitCode } = await publishAt(server, made, PLAIN, all);
+        expect(exitCode).toBe(0);
+        expect(uploads(server)[0]?.token).toBe(TOKEN);
+      }
+    });
+
   real(`${manager} publishes a restricted package`, async () => {
     const flags = [...PLAIN, "--access", "restricted"];
     expect((await publishAt(server, project(manager), flags)).exitCode).toBe(0);

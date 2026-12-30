@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { PackageManager } from "../core/publisher.ts";
-import { withTempFolder, writeText } from "./files.ts";
+import { fileExists, readText, withTempFolder, writeText } from "./files.ts";
 
 export interface Finished {
   exitCode: number;
@@ -52,9 +52,9 @@ export async function packWithBun(
  * Uploads a version as `latest`, at most once. The registry is named in every way the tool needs,
  * so that no file on this machine can send the package elsewhere. The exception is
  * `publishConfig`, which wins over any flag in pnpm and for a scope in Bun: the caller must have
- * checked it. A token is passed only in the environment.
+ * checked it. A token is passed only in the environment. Files and flags only name its variable.
  */
-export function upload(options: Upload): Promise<Finished> {
+export async function upload(options: Upload): Promise<Finished> {
   const { tool, cwd, tarball, name, access, provenance, environment } = options;
   const { url, token } = options.registry;
   const registry = `${url}/`;
@@ -107,7 +107,33 @@ export function upload(options: Upload): Promise<Finished> {
       Object.assign(env, { [`npm_config_${scope}:registry`]: registry });
     }
   } else if (scope !== undefined) args.push(`--${scope}:registry=${registry}`);
-  return run(tool, args, { cwd, environment, env });
+  if (token === undefined) return run(tool, args, { cwd, environment, env });
+  // The login in the environment wins over a login in the project. But it gets lost if the tool
+  // starts through a shell script, as a pnpm does that pnpm installed: the shell of Debian and
+  // Ubuntu drops variables with such a name. So the settings of the user have the login as well.
+  return withTempFolder((folder) => {
+    const settings = join(folder, "npmrc");
+    writeText(
+      settings,
+      `${userSettings(environment)}\n${login}=\${BUN_CONFIG_TOKEN}\n`,
+    );
+    return run(tool, args, {
+      cwd,
+      environment,
+      env: { ...env, npm_config_userconfig: settings },
+    });
+  });
+}
+
+/** The text of the user's own .npmrc, which can hold a proxy or a certificate. */
+function userSettings(environment: Environment): string {
+  const named = Object.entries(environment).find(
+    ([name, value]) => /^npm_config_userconfig$/i.test(name) && value,
+  )?.[1];
+  const home =
+    environment[process.platform === "win32" ? "USERPROFILE" : "HOME"];
+  const file = named ?? (home && join(home, ".npmrc"));
+  return file && fileExists(file) ? readText(file) : "";
 }
 
 async function run(
