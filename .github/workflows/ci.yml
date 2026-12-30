@@ -80,7 +80,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3 pnpm@12.31.0
           echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
-      - run: bun test test/cli test/action
+      - run: bun test --parallel=4 --timeout=20000 test/cli test/action
         env:
           MERGESHIP_BINARY: dist/mergeship.js
 
@@ -117,11 +117,15 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/managers" npm@12.2.3 "pnpm@$PNPM"
           echo "$RUNNER_TEMP/managers/node_modules/.bin" >> "$GITHUB_PATH"
+      # Git for Windows has no shasum, and not every macOS has sha256sum.
+      - run: |
+          SHA256=$(command -v shasum > /dev/null && echo "shasum -a 256" || echo sha256sum)
+          echo "SHA256=$SHA256" >> "$GITHUB_ENV"
       - name: Test the default binary
         run: |
-          (cd dist/default && shasum -a 256 -c checksums.txt)
-          MERGESHIP_BINARY=$(echo dist/default/mergeship-*) bun test test/cli test/action
+          (cd dist/default && $SHA256 -c checksums.txt)
+          MERGESHIP_BINARY=$(echo dist/default/mergeship-*) bun test --parallel=4 --timeout=20000 test/cli test/action
       - name: Test the fallback binary
         run: |
-          (cd dist/fallback && shasum -a 256 -c checksums.txt)
-          MERGESHIP_BINARY=$(echo dist/fallback/mergeship-*) bun test test/cli test/action
+          (cd dist/fallback && $SHA256 -c checksums.txt)
+          MERGESHIP_BINARY=$(echo dist/fallback/mergeship-*) bun test --parallel=4 --timeout=20000 test/cli test/action

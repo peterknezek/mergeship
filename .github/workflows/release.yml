@@ -4,6 +4,9 @@
 # and nothing else runs. mergeship runs from source here, because an action finds its binary only
 # in a release that exists.
 #
+# Every job checks out the commit that the run was started for, which is also the one that plan
+# plans.
+#
 # If a job fails, use "Re-run failed jobs" in the same run. Every job skips what is done, and the
 # files that were built and attested are kept for as long as GitHub allows it (30 days). "Re-run
 # all jobs" does not help once the version is tagged, because plan then finds nothing to release.
@@ -93,7 +96,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -110,7 +112,7 @@ jobs:
           MERGESHIP_BINARY=$(echo "dist/$BUILD/mergeship-$VERSION-$TARGET"*)
           export MERGESHIP_BINARY
           [ "$("$MERGESHIP_BINARY" --version | tr -d '\r')" = "$VERSION" ]
-          bun test test/cli test/action
+          bun test --parallel=4 --timeout=20000 test/cli test/action
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binary-${{ matrix.target }}
@@ -130,7 +132,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -146,7 +147,7 @@ jobs:
           tar -xzf "dist/mergeship-$VERSION.tgz" -C "$RUNNER_TEMP"
           export MERGESHIP_BINARY="$RUNNER_TEMP/package/dist/mergeship.js"
           [ "$(bun "$MERGESHIP_BINARY" --version)" = "$VERSION" ]
-          bun test test/cli test/action
+          bun test --parallel=4 --timeout=20000 test/cli test/action
 
   # On its own, so that no job that runs code of the project can attest anything.
   attest:
@@ -190,7 +191,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -228,7 +228,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
