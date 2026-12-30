@@ -23,7 +23,7 @@ Ticket 16 must match what the installer accepts (constants at the top of `action
 
 For ticket 04:
 
-- To move the actions, move the folder `action`: each action finds `install.sh` and `flags.sh` next to its own folder. The name `owner/mergeship` is only in the examples, the guide and the tests. The installer takes the repository from `uses:`.
+- To move the actions, move the folder `action`: each action finds `install.sh` and `flags.sh` next to its own folder. The name `peterknezek/mergeship` is only in the examples, the guide and the tests. The installer takes the repository from `uses:`.
 
 For the maintainer:
 

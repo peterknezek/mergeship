@@ -3,7 +3,7 @@
 This guide moves a project with one npm package from semantic-release to mergeship.
 
 > [!WARNING]
-> mergeship is not released yet, so you cannot switch today. You can already [check the next version](#1-check-the-next-version) on your computer, which changes nothing. `owner/mergeship` stands for the future repository.
+> mergeship is not released yet, so you cannot switch today. You can already [check the next version](#1-check-the-next-version) on your computer, which changes nothing.
 
 ## Can you switch?
 

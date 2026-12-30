@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         id: plan
 
   publish:
@@ -46,7 +46,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
-      - uses: owner/mergeship/action/publish@v1
+      - uses: peterknezek/mergeship/action/publish@v1
 
   finalize:
     needs: [plan, publish]
@@ -61,4 +61,4 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: owner/mergeship/action/finalize@v1
+      - uses: peterknezek/mergeship/action/finalize@v1

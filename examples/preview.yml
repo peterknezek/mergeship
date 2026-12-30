@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         with:
           dry-run: true
           merge-method: squash

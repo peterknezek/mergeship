@@ -4,7 +4,7 @@
 
 **Blocked by:** 18, 19; launching needs 04 and 17
 
-**Status:** needs-user: name (04) and the launch
+**Status:** needs-user: the launch
 
 - [x] README with the quick start, a migration guide from semantic-release, `SECURITY.md` and `CONTRIBUTING.md`
 - [x] Every documented flag, input and output exists, checked against the code
@@ -16,7 +16,7 @@
 
 For the maintainer, before the launch:
 
-- Replace `owner/mergeship` once 04 decides the path, remove the warnings at the top of the README and the migration guide, and shorten "What is not proven yet" by what 15 and 16 prove.
+- Remove the warnings at the top of the README and the migration guide, and shorten "What is not proven yet" by what 15 and 16 prove.
 - Turn on private vulnerability reporting in the repository settings. `SECURITY.md` relies on it. It promises no response time, as the maintainer decided on 2026-12-30.
 - **The plan artifact is kept for 7 days.** A first release whose finalize fails and is not re-run by then needs its tag and GitHub release by hand. The README says so.
 - **Trusted publishing needs npm 11.5.1.** By GitHub's lists of 2026-12-29, `ubuntu-latest` (26.04) has npm 11.21.3, but `ubuntu-24.04` has 10.9.9, where the quick start would fail. The README says how to update npm.

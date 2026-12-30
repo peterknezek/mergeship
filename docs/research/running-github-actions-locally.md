@@ -78,7 +78,7 @@ jobs:
           T: ${{ github.token }}
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         id: plan
         with:
           github-token: local-fake-token
@@ -90,7 +90,7 @@ jobs:
       - run: git checkout --detach "$SHA"
         env:
           SHA: ${{ needs.plan.outputs.sha }}
-      - uses: owner/mergeship/action/publish@v1
+      - uses: peterknezek/mergeship/action/publish@v1
         with:
           token: local-fake-token
           provenance: false
@@ -98,7 +98,7 @@ jobs:
   finalize:
     # needs, if as in the guide
     steps:
-      - uses: owner/mergeship/action/finalize@v1
+      - uses: peterknezek/mergeship/action/finalize@v1
         with:
           github-token: local-fake-token
 ```
@@ -120,7 +120,7 @@ act push \
   --container-architecture linux/arm64 \
   --container-daemon-socket - \
   --network bridge \
-  --local-repository "owner/mergeship@v1=$MERGESHIP" \
+  --local-repository "peterknezek/mergeship@v1=$MERGESHIP" \
   --artifact-server-path "$(mktemp -d)" \
   --env GITHUB_REPOSITORY=mergeship-local/fixture \
   --env GITHUB_API_URL=http://host.docker.internal:4010 \
@@ -132,7 +132,7 @@ act push \
 | Flag | Why |
 | --- | --- |
 | `-s GITHUB_TOKEN=` | The empty value stops act from fetching your real token. A fake value here would also be used to [clone public actions](https://github.com/nektos/act/blob/v0.2.99/pkg/common/git/git.go#L294), which is reported to fail ([#1301](https://github.com/nektos/act/issues/1301), open since 2022-08-11) |
-| `--local-repository` | Makes `owner/mergeship/...@v1` use [your working copy](https://github.com/nektos/act/blob/v0.2.99/pkg/runner/local_repository_cache.go#L25), so the released form of `uses:` is tested without a release |
+| `--local-repository` | Makes `peterknezek/mergeship/...@v1` use [your working copy](https://github.com/nektos/act/blob/v0.2.99/pkg/runner/local_repository_cache.go#L25), so the released form of `uses:` is tested without a release |
 | `--container-daemon-socket -` | Otherwise every job container can [control Docker on the Mac](https://github.com/nektos/act/blob/v0.2.99/SECURITY_AUDIT.md#residual-risk) |
 | `--network bridge` | act defaults to host networking, which in Docker Desktop is an [opt-in setting](https://docs.docker.com/engine/network/drivers/host/#docker-desktop) |
 | `GITHUB_REPOSITORY` | Without a GitHub remote, act [pretends to be `nektos/act`](https://github.com/nektos/act/blob/v0.2.99/pkg/model/github_context.go#L173) |

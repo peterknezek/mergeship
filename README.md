@@ -4,7 +4,6 @@ mergeship releases your npm package when you merge. It reads the commits since t
 
 > [!WARNING]
 > **mergeship is not released yet, so the workflow below does not work today.**
-> The name and the path of the actions are not final. `owner/mergeship` stands for the future repository.
 > All tests so far run on a developer's machine against a local stand-in for GitHub and npm. See [what is not proven yet](#what-is-not-proven-yet).
 > You can already [try the planning step](#try-it-on-your-computer) on your own project. It changes nothing.
 
@@ -46,7 +45,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         id: plan
 
   publish:
@@ -65,7 +64,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
-      - uses: owner/mergeship/action/publish@v1
+      - uses: peterknezek/mergeship/action/publish@v1
 
   finalize:
     needs: [plan, publish]
@@ -80,7 +79,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: owner/mergeship/action/finalize@v1
+      - uses: peterknezek/mergeship/action/finalize@v1
 ```
 
 The three jobs keep permissions apart:
@@ -152,7 +151,7 @@ Copy [`examples/preview.yml`](examples/preview.yml) to `.github/workflows/previe
 You need git and [Bun](https://bun.sh) 1.5 or newer. mergeship is not on npm yet, so run it from its source:
 
 ```sh
-git clone https://github.com/owner/mergeship.git
+git clone https://github.com/peterknezek/mergeship.git
 cd mergeship
 bun install
 bun src/cli.ts plan --dry-run --cwd ../your-project
@@ -201,7 +200,7 @@ Run the [dry run](#try-it-on-your-computer) before you add the workflow, and che
 Use a token for the first version of a new package, for a restricted package, or if you cannot use trusted publishing. Store it as a secret, and pass it only to the publish action, so that your build does not see it:
 
 ```yaml
-- uses: owner/mergeship/action/publish@v1
+- uses: peterknezek/mergeship/action/publish@v1
   with:
     token: ${{ secrets.NPM_TOKEN }}
 ```

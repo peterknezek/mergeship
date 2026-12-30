@@ -23,7 +23,7 @@
 
 Merging releases nothing: `release.yml` starts only by hand, and plan refuses while `package.json` has `"private": true`.
 
-1. Decide name, repository and license (04). If the repository moves, change `repository.url` in `package.json`: npm refuses provenance for another address. The repository must be public, or there are no attestations.
+1. Name, repository and license are decided (04). If the repository moves, change `repository.url` in `package.json`: npm refuses provenance for another address. The repository must be public, or there are no attestations.
 2. Add `LICENSE` and the field `license` in `package.json`, and the README (20). Then `bun run pack` succeeds.
 3. On npm, register the name with a version below 1.0.0, because only a package that exists can have a trusted publisher. Add this repository and `release.yml` as the publisher. npm does not look at the branch, so somebody with write access could publish with a changed copy of the file. To prevent that, create an environment limited to `main`, name it at npm, and add it to the publish job.
 4. Protect the tags. `GITHUB_TOKEN` must be able to create `v*` and to move `v1`, or finalize and `major-tag.yml` need the token of a GitHub App on the bypass list (guide, section 20). Leave immutable releases off, because the binaries are uploaded after finalize.

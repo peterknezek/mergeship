@@ -26,7 +26,7 @@ import { type State, startServer } from "../test/server/server.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const IMAGE = "ghcr.io/catthehacker/ubuntu:act-latest";
-const HOME_REPOSITORY = "owner/mergeship";
+const HOME_REPOSITORY = "peterknezek/mergeship";
 const REPOSITORY = "mergeship-local/fixture";
 const PACKAGE = "@mergeship-local/fixture";
 const FAKE_TOKEN = "local-fake-token";

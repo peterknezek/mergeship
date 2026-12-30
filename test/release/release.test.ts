@@ -99,7 +99,10 @@ test.skipIf(cannotRun)(
         ...ATTESTATION,
         digest: sha256(content),
         repo: REPOSITORY,
-        identity: ATTESTATION.identity.replace("owner/mergeship", REPOSITORY),
+        identity: ATTESTATION.identity.replace(
+          "peterknezek/mergeship",
+          REPOSITORY,
+        ),
         commit: sha,
       })),
     );

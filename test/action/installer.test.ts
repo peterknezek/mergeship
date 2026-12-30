@@ -100,7 +100,7 @@ for (const [what, ref, message] of [
   [
     "an old release without files",
     "v1.2.0",
-    "v1.2.0 of owner/mergeship has no GitHub release",
+    "v1.2.0 of peterknezek/mergeship has no GitHub release",
   ],
   ["a tag that does not exist", "v1.4.0", "v1.4.0 is neither a tag"],
   ["a branch", "main", "main is neither a tag"],
@@ -120,7 +120,9 @@ test("a major tag on a commit that is no release is refused", async () => {
       tags.v1 = "e".repeat(40);
     }),
   );
-  expect(await refuses()).toContain("is not a release of owner/mergeship");
+  expect(await refuses()).toContain(
+    "is not a release of peterknezek/mergeship",
+  );
 });
 
 test("a commit with two release tags is refused, but each tag works", async () => {
@@ -182,8 +184,8 @@ test("the attestation is checked for this repository, workflow, branch and commi
   expect(file).toEndWith(ASSET);
   expect(pins.join(" ")).toBe(
     [
-      "--hostname github.com --repo owner/mergeship",
-      "--cert-identity https://github.com/owner/mergeship/.github/workflows/release.yml@refs/heads/main",
+      "--hostname github.com --repo peterknezek/mergeship",
+      "--cert-identity https://github.com/peterknezek/mergeship/.github/workflows/release.yml@refs/heads/main",
       `--source-ref refs/heads/main --source-digest ${COMMIT}`,
       "--deny-self-hosted-runners --predicate-type https://slsa.dev/provenance/v1",
     ].join(" "),
@@ -337,7 +339,7 @@ test("a release of another repository does not count", async () => {
   const home = state.github?.[HOME_REPOSITORY];
   if (home) state.github = { "somebody/fork": home };
   server.reset(state);
-  expect(await refuses()).toContain("no repository owner/mergeship");
+  expect(await refuses()).toContain("no repository peterknezek/mergeship");
   const github = { action_repository: "somebody/fork" };
   expect(await refuses({ github })).toContain("no valid build attestation");
 });

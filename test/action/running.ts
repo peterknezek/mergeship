@@ -16,7 +16,7 @@ import type { GitHubRelease, LocalServer, State } from "../server/server.ts";
 const ROOT = resolve(import.meta.dir, "../..");
 
 /** Where mergeship itself lives in these tests, and the release that the actions belong to. */
-export const HOME_REPOSITORY = "owner/mergeship";
+export const HOME_REPOSITORY = "peterknezek/mergeship";
 export const COMMIT = "c".repeat(40);
 export const VERSION = "1.3.0";
 
@@ -322,7 +322,7 @@ export function startRunner(server: LocalServer) {
       return { exitCode, log };
     }
 
-    /** Runs an action of mergeship, as `uses: owner/mergeship/action/<name>@<ref>`. */
+    /** Runs an action of mergeship, as `uses: peterknezek/mergeship/action/<name>@<ref>`. */
     async function use(
       name: string,
       {
@@ -476,7 +476,8 @@ export async function runExample(
     let last: Finished | undefined;
     for (const step of job.steps) {
       const [, action, ref] =
-        /^owner\/mergeship\/action\/(\w+)@(.+)$/.exec(step.uses ?? "") ?? [];
+        /^peterknezek\/mergeship\/action\/(\w+)@(.+)$/.exec(step.uses ?? "") ??
+        [];
       if (action === undefined || ref === undefined) continue;
       last = await running.use(action, {
         ref,

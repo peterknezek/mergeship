@@ -217,7 +217,7 @@ for (const page of [...PAGES, GUIDE])
   test(`${page}: snippets use only inputs that exist`, () => {
     for (const block of blocks(page, "yaml"))
       for (const step of steps(Bun.YAML.parse(block))) {
-        const [, name] = /^owner\/mergeship\/(.*)@/.exec(step.uses) ?? [];
+        const [, name] = /^peterknezek\/mergeship\/(.*)@/.exec(step.uses) ?? [];
         if (name === undefined) continue;
         const { inputs } = readAction(name.replace("action/", ""));
         expect(Object.keys(inputs)).toEqual(

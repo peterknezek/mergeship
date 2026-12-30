@@ -4,11 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-user: decisions and accounts
+**Status:** needs-user: npm account and repository settings
 
-- [ ] Final name checked on GitHub and npm, and the npm name registered
+- [x] Final name checked on GitHub and npm: `mergeship`
+- [ ] The npm name registered
 - [x] License chosen: MIT
-- [ ] Action path confirmed; until then the guide's `action/<command>` layout is assumed
+- [x] Action path confirmed: `peterknezek/mergeship/action/<command>`
 - [ ] Branch and `v*` tag protection set up
 
 ## Comments

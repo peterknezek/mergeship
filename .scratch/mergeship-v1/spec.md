@@ -213,7 +213,7 @@ Does the npm registry reliably store and return the commit a version was built f
 - **Publish:** which package managers support trusted publishing and provenance.
 - **Notes command:** GitHub's exact limit on the length of release notes.
 - **Actions and binaries:** finding the release from the action's ref, attestation tooling on each runner, whether the ahead-of-time build works on Intel macOS and Windows, a hosted runner for every target, the minimum Bun version, and the path of the actions.
-- **Before any public release:** the final name, npm name registration and license.
+- **Before any public release:** registering `mergeship` on npm. The name, the MIT license and the action path are decided.
 
 ### Suggested order
 

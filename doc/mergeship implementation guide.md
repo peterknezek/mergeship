@@ -4,7 +4,7 @@ Dec 29, 2026 · @Peter Knezek
 
 ## 1. Purpose, scope and non-goals
 
-mergeship is a release tool that turns Conventional Commits into a version, a git tag and GitHub release notes, and creates the tag only after the package has been published. It is written in TypeScript, runs on Bun, ships as a compiled binary and as an npm package, and lives in one public GitHub repository. The name is a placeholder.
+mergeship is a release tool that turns Conventional Commits into a version, a git tag and GitHub release notes, and creates the tag only after the package has been published. It is written in TypeScript, runs on Bun, ships as a compiled binary and as an npm package, and lives in one public GitHub repository.
 
 This guide is the source for the specifications. Every rule in it is meant to be testable. Where a decision is still open, it is listed in section 20 and not silently assumed.
 
@@ -594,7 +594,7 @@ Example output:
 A user sets one command. mergeship runs it and reads a file back.
 
 ```yaml
-- uses: owner/mergeship/action/plan@v1
+- uses: peterknezek/mergeship/action/plan@v1
   with:
     notes-command: bun run scripts/release-notes.ts
 ```
@@ -646,7 +646,7 @@ await Bun.write(
 ### Example: an agent
 
 ```yaml
-- uses: owner/mergeship/action/plan@v1
+- uses: peterknezek/mergeship/action/plan@v1
   with:
     notes-command: bun run scripts/agent-notes.ts
     notes-timeout: 3m
@@ -752,7 +752,7 @@ publish:
     - run: bun install --frozen-lockfile
     - run: bun test
     - run: bun run build
-    - uses: owner/mergeship/action/publish@v1
+    - uses: peterknezek/mergeship/action/publish@v1
       with:
         version: ${{ needs.plan.outputs.version }}
 ```
@@ -914,7 +914,7 @@ error: npm rejected the publish of mocks-to-msw@1.3.0 (403 Forbidden).
 
 ## 12. GitHub Actions
 
-The repository ships three composite actions: plan, publish and finalize. Each one installs the verified binary, runs one CLI command and maps its result to outputs. `owner/mergeship` below stands for the real repository path.
+The repository ships three composite actions: plan, publish and finalize. Each one installs the verified binary, runs one CLI command and maps its result to outputs.
 
 ### What every action does first
 
@@ -1006,7 +1006,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         id: plan
 
   publish:
@@ -1025,7 +1025,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
-      - uses: owner/mergeship/action/publish@v1
+      - uses: peterknezek/mergeship/action/publish@v1
 
   finalize:
     needs: [plan, publish]
@@ -1040,7 +1040,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: owner/mergeship/action/finalize@v1
+      - uses: peterknezek/mergeship/action/finalize@v1
 ```
 
 This workflow and the preview below are in [`examples/`](../examples), where they do not run. A test runs both against the local server.
@@ -1076,7 +1076,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: owner/mergeship/action/plan@v1
+      - uses: peterknezek/mergeship/action/plan@v1
         with:
           dry-run: true
           merge-method: squash
@@ -1658,8 +1658,8 @@ These are the points this guide assumes or leaves undecided. Each one must be ve
 
 ### To decide
 
-- [ ] **Final name.** Check availability on GitHub and npm. `mergeship` is a placeholder and has not been checked. Milestone 0.
-- [ ] **Repository path of the actions.** `owner/name/action/plan@v1` as in this guide, or a root `action.yml` with a `command` input so the action can be listed in the Marketplace. Milestone 5.
+- [x] **Final name.** Decided on 2026-12-30: `mergeship`. It was free on npm that day, and is not registered yet. The GitHub account of that name is taken, so the repository stays at `peterknezek/mergeship`.
+- [x] **Repository path of the actions.** Decided on 2026-12-30: `peterknezek/mergeship/action/plan@v1`, and the same for `publish` and `finalize`. The Marketplace lists only an action with a root `action.yml`, so these are not listed there.
 - [ ] **Placeholder version in `package.json`.** `0.0.0-development` as semantic-release projects use, or leave the field as it is. Milestone 2.
 - [x] **Lightweight or annotated tags.** Decided on 2026-12-29: lightweight, as section 10 describes. The Git refs API creates them in one call; annotated tags need two calls and a tagger identity. An annotated tag that someone made by hand on the planned SHA is accepted.
 - [x] **License.** Decided on 2026-12-30: MIT.
