@@ -1,0 +1,29 @@
+# .github/workflows/preview.yml
+name: Release preview
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+# Two previews at the same time could each create a comment.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # only to post the comment
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: peterknezek/mergeship/action/plan@v1
+        with:
+          dry-run: true
+          merge-method: squash
+          pr-title: ${{ github.event.pull_request.title }}

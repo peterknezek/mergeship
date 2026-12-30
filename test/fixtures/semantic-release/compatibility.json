@@ -1,0 +1,1415 @@
+{
+  "generatedWith": {
+    "semantic-release": "26.0.3",
+    "@semantic-release/core": "1.0.0",
+    "@semantic-release/commit-analyzer": "14.0.0",
+    "conventional-changelog-angular": "9.4.3",
+    "conventional-commits-filter": "6.0.1",
+    "conventional-commits-parser": "7.1.6"
+  },
+  "same": [
+    {
+      "name": "fix and docs",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "7da851c5fe1fc5cdfe7103f445b2f32021c4e672",
+          "message": "fix: a"
+        },
+        {
+          "sha": "adfba95011c02ff995cb388175ebf5389e7c89c6",
+          "message": "docs: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "fix, feat and chore",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "7da851c5fe1fc5cdfe7103f445b2f32021c4e672",
+          "message": "fix: a"
+        },
+        {
+          "sha": "d9b1be79eb551cd34bdb44a3151483b149e70e36",
+          "message": "feat: b"
+        },
+        {
+          "sha": "fe3641463f65f63dc53cf427abc2987b06b51297",
+          "message": "chore: c"
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "docs and chore",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "a6fb0661c3dcd136c313f8583c7ef901b3ad01e4",
+          "message": "docs: a"
+        },
+        {
+          "sha": "d139ec9cc8ff595962503ff306d46a6cb9bec2a8",
+          "message": "chore: b"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "skipped feat",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "3583ff16bf4b344176d441286bd377c78376bc14",
+          "message": "feat: a [skip release]"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "perf",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "87334517ba0a210048d1ab85ecea92738d0d9385",
+          "message": "perf: a"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "not conventional",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "607617507ad36c342fa10c014ec9a821a5e0df60",
+          "message": "update readme"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "reverted feat and fix",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "671bb78d091737a5219cdf9b398e87423d7f2e23",
+          "message": "feat: add glob support"
+        },
+        {
+          "sha": "ea75f8c7a435ff44163aadcb568c895bb82b8c34",
+          "message": "Revert \"feat: add glob support\"\n\nThis reverts commit 671bb78d091737a5219cdf9b398e87423d7f2e23."
+        },
+        {
+          "sha": "ef38ac9d5f63d5ba18b66dfa7db5c92eed8695b4",
+          "message": "fix: typo in error"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "feat",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "671bb78d091737a5219cdf9b398e87423d7f2e23",
+          "message": "feat: add glob support"
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "fix with scope and number",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "b293f606fa82f670f6759abc5d58f132373eff0b",
+          "message": "fix(parser): handle empty folder (#42)"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "docs",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "e8bef49c3af0058774793f9616d5358809d76f67",
+          "message": "docs: fix typo"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "skipped fix",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "757325266a074ddfe59c73cd4ef3ab78dad679b8",
+          "message": "fix: b [skip release]"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "merge commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "0620e851f75f312b19bdf6d44f1533f8021888e5",
+          "message": "Merge pull request #12 from user/branch"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "capitalised type",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "f24b1143ee04908119840f846c6775bef892021e",
+          "message": "Feat: add thing"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "no space after the colon",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c6d69f301b192b5b29589411d134d2eb30b57e6f",
+          "message": "feat:add thing"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "no type",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "3d50527f47b3e613aa9fdb0d1928822334c8041f",
+          "message": "update stuff"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "fix with a breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "dcdcb608e73b34b57e49fd50417d8938c0b2cf5c",
+          "message": "fix: read handlers from the default export\n\nBREAKING CHANGE: named exports are no longer picked up.\nMove handlers to the default export."
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "ci",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "34cc4c9d1ce6e8214513a19e27e5b0f34370de2f",
+          "message": "ci: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "test",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "5933333e118e2ae5cb9795e9834aefdef15a4c67",
+          "message": "test: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "refactor",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "b83839d322ca4dcfe277c79f5b7d0628c6ff1a51",
+          "message": "refactor: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "style",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "ead6d025d639e5bd80e12a436a81911a59f208e6",
+          "message": "style: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "build",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4416c4da7ae7bd3844b78686df23ad53dcb96709",
+          "message": "build: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "hotfix",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "aebfcba2878ccad202bab3b31cc901e3750dae66",
+          "message": "hotfix: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "feature",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "a85c808041f1828b2aa897092673874129f77efa",
+          "message": "feature: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "capitalised fix",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "f1807b53bc2a5ad8a90b3bbc182d7a069402f7d2",
+          "message": "Fix: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "uppercase PERF",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c1f432c77bfca8a72634430b1b2d85bbefdc6012",
+          "message": "PERF: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "space before the colon",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "3fc0e63e70188fa57ba202dbdff4020afaf15c32",
+          "message": "feat : a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "scope with punctuation",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "b2b52b9566953c9ff45211b327e8a2a846aef260",
+          "message": "fix(@scope/pkg-a, b): c"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "type only in the second line",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "fb33849c663990cd601b72766b72fe4080689bab",
+          "message": "update stuff\nfeat: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "the word breaking in a subject",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "83de3799d499c4fc45305426c5b3217ff42aa210",
+          "message": "fix: a breaking change"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "the highest bump wins in any order",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "25ebda6c79f0caf2402a292eceba21c8858c7273",
+          "message": "fix: b"
+        },
+        {
+          "sha": "4ad26ea6a3fd7aa6b5ef45b6cd5e295df120d9e4",
+          "message": "docs: c"
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "feat with a breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4c422a73bec1d44863f49f2047a8f2edda326eac",
+          "message": "feat: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "chore with a breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "17bb14413143f23bad373093246ebfaac5833080",
+          "message": "chore: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "feat! with a breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "abfec6dde43d397a4e7ac562cb81f36ae85ebeff",
+          "message": "feat!: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer after a body and before a trailer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "60c7979755f9c0cf1faf0869f184d783094c66db",
+          "message": "fix: a\n\nSome text.\n\nBREAKING CHANGE: b\n\nCloses #1"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer with CRLF line ends",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "68bce7e2f6f6138631f8e6a6dd0f0b58135ba6e2",
+          "message": "fix: a\r\n\r\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "lowercase breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4e24709d1d86a8491b2b805a180b7ded0b2736f7",
+          "message": "fix: a\n\nbreaking change: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change without a colon",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "06f5ba1cf8a2d72a37ae7ff68cd5fbff880c59dc",
+          "message": "fix: a\n\nBREAKING CHANGE b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "breaking change inside a line",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "21c05d6ce201559fb5d0d0fc4a94f37c9d155f18",
+          "message": "fix: a\n\nThis is a BREAKING CHANGE: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "indented breaking change",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "47de843d0da683dc12b534bed029dad0e7ed026e",
+          "message": "fix: a\n\n  BREAKING CHANGE: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "breaking change footer on a non-conventional commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c9734db03d3290db849226b059397d6a6701c1b8",
+          "message": "update stuff\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer on a merge commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "522afd5bc6b64ef2f30fbcf52a9785d9c6cd77b0",
+          "message": "Merge pull request #12 from user/branch\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "breaking change footer on a capitalised type",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "d0c5b434f10e0a7751d749184e3aeebd555a31b1",
+          "message": "Feat: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "feat and its revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "feat and its revert with an explanation",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "53de84b330caf6e8b46383da6c2b547a7ec42380",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf.\n\nIt broke Windows."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "feat and its revert with commits in between",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "25ebda6c79f0caf2402a292eceba21c8858c7273",
+          "message": "fix: b"
+        },
+        {
+          "sha": "4ad26ea6a3fd7aa6b5ef45b6cd5e295df120d9e4",
+          "message": "docs: c"
+        },
+        {
+          "sha": "b4864b00bc264139ad1e652e89ebc8ca4d2bb2a2",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "feat and its revert by type",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "0adc53b8c7808e623ee9916eee65bd85475605da",
+          "message": "revert: feat: a\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "breaking change and its revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4c422a73bec1d44863f49f2047a8f2edda326eac",
+          "message": "feat: a\n\nBREAKING CHANGE: b"
+        },
+        {
+          "sha": "dba7b73cffc3180193da1e13bce9b23e086f8bf8",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 4c422a73bec1d44863f49f2047a8f2edda326eac."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "one of two equal commits reverted",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "09b4f10a431abfe3cc966ed80203975aef9773bb",
+          "message": "feat: a"
+        },
+        {
+          "sha": "460326f83660b90b32e15a3916f60d500773568e",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "feat, its revert, and the same feat again",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        },
+        {
+          "sha": "6b35b551e3870753d9007f0dab75d7c8599798a1",
+          "message": "feat: a"
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "feat, revert, revert of the revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        },
+        {
+          "sha": "5803067c36c25a74b0023a8a7f4370ea51c5e822",
+          "message": "Revert \"Revert \"feat: a\"\"\n\nThis reverts commit bfb8f1c8545ded8670da7b112342b7313d8d2d92."
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "breaking change, revert, revert of the revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4c422a73bec1d44863f49f2047a8f2edda326eac",
+          "message": "feat: a\n\nBREAKING CHANGE: b"
+        },
+        {
+          "sha": "dba7b73cffc3180193da1e13bce9b23e086f8bf8",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 4c422a73bec1d44863f49f2047a8f2edda326eac."
+        },
+        {
+          "sha": "b0fcf9514de73015e09c8c2d3dce203b52ab2bc3",
+          "message": "Revert \"Revert \"feat: a\"\"\n\nThis reverts commit dba7b73cffc3180193da1e13bce9b23e086f8bf8."
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "feat reverted three times",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        },
+        {
+          "sha": "5803067c36c25a74b0023a8a7f4370ea51c5e822",
+          "message": "Revert \"Revert \"feat: a\"\"\n\nThis reverts commit bfb8f1c8545ded8670da7b112342b7313d8d2d92."
+        },
+        {
+          "sha": "68b431636efa61372ab484c6a30bd70e6cbc5836",
+          "message": "Revert \"Revert \"Revert \"feat: a\"\"\"\n\nThis reverts commit 5803067c36c25a74b0023a8a7f4370ea51c5e822."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "feat, revert, revert of the revert, without SHAs",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "03a08216fdc5d897049297b33c16ce92f2c3779d",
+          "message": "Revert \"feat: a\""
+        },
+        {
+          "sha": "6ae867a643613465f191559583de5b0cb998c92b",
+          "message": "Revert \"Revert \"feat: a\"\""
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "revert of a released commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "68b99c6b4a45048ceba4f9bd6c5f2e29aaa364a1",
+          "message": "Revert \"feat: released\"\n\nThis reverts commit 6174bbd662da46b4d2831c3a8a570d379f66f69b."
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "revert by type of a released commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "8922de93462aaa8fb16d459758f57628601f80a6",
+          "message": "revert: feat: released\n\nThis reverts commit 6174bbd662da46b4d2831c3a8a570d379f66f69b."
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "skipped revert of a released commit",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "921eb2070620b91df344d1bba2d195b2586d1310",
+          "message": "Revert \"feat: released\" [skip release]\n\nThis reverts commit 6174bbd662da46b4d2831c3a8a570d379f66f69b."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "feat with a squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "93fa87770b77143afeac51598f29ad355420952f",
+          "message": "feat: a (#1)\n\n* fix: b\n\n* docs: c"
+        }
+      ],
+      "expected": "1.3.0"
+    },
+    {
+      "name": "docs with feat in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "b7552207b29b1799acfcdc030e90283be1696a43",
+          "message": "docs: a (#1)\n\n* feat: b"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "fix with feat! in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "db22814dbf4880f87eab1aa1c53cfdf32a29020c",
+          "message": "fix: a (#1)\n\n* feat!: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "fix with a breaking change footer in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "a89cdd0ccc8bfa98c1f57eadbfbffd765c5eba77",
+          "message": "fix: a (#1)\n\n* feat: b\n\nBREAKING CHANGE: c\n\n* docs: d"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "fix with a breaking change bullet in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "76626b775bde29e95eb1851c2b8b29f6e597b280",
+          "message": "fix: a (#1)\n\n* BREAKING CHANGE: b"
+        }
+      ],
+      "expected": "2.0.0"
+    },
+    {
+      "name": "fix with a dashed breaking change bullet in the squash body",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "71b397760338e8ba6219a8011f6989b814e98cc9",
+          "message": "fix: a (#1)\n\n- BREAKING CHANGE: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "release skip",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "d42b8d22c4d65ecf6f92982fc5288a3860aefd45",
+          "message": "fix: a [release skip]"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "skip marker in uppercase",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "7d7351bcb6ebe80750d593d7339d551ddc69ad4e",
+          "message": "fix: a [SKIP RELEASE]"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "skip marker before the pull request number",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "0b3b8b17e11521ca68c12ff3be3618d97d25ee2e",
+          "message": "fix: a [skip release] (#1)"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "skip ci is not a skip marker",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "e7c1f182cc0bef9fa09761d6a1a87af163181229",
+          "message": "fix: a [skip ci]"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "skipped feat and fix",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "3583ff16bf4b344176d441286bd377c78376bc14",
+          "message": "feat: a [skip release]"
+        },
+        {
+          "sha": "6ec8952d14d2a7d3e6e0c864c3cb00873dae25d6",
+          "message": "fix: b"
+        }
+      ],
+      "expected": "1.2.4"
+    },
+    {
+      "name": "skipped feat and its revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "3583ff16bf4b344176d441286bd377c78376bc14",
+          "message": "feat: a [skip release]"
+        },
+        {
+          "sha": "042c1273d63d58dbd6e1487a65284c7c90c8e1be",
+          "message": "Revert \"feat: a [skip release]\"\n\nThis reverts commit 3583ff16bf4b344176d441286bd377c78376bc14."
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "0.x fix",
+      "last": "0.4.2",
+      "commits": [
+        {
+          "sha": "7da851c5fe1fc5cdfe7103f445b2f32021c4e672",
+          "message": "fix: a"
+        }
+      ],
+      "expected": "0.4.3"
+    },
+    {
+      "name": "0.x feat",
+      "last": "0.4.2",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        }
+      ],
+      "expected": "0.5.0"
+    },
+    {
+      "name": "0.x breaking change",
+      "last": "0.4.2",
+      "commits": [
+        {
+          "sha": "4c422a73bec1d44863f49f2047a8f2edda326eac",
+          "message": "feat: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "1.0.0"
+    },
+    {
+      "name": "0.0.x fix",
+      "last": "0.0.3",
+      "commits": [
+        {
+          "sha": "7da851c5fe1fc5cdfe7103f445b2f32021c4e672",
+          "message": "fix: a"
+        }
+      ],
+      "expected": "0.0.4"
+    },
+    {
+      "name": "0.x docs",
+      "last": "0.4.2",
+      "commits": [
+        {
+          "sha": "a6fb0661c3dcd136c313f8583c7ef901b3ad01e4",
+          "message": "docs: a"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "patch above 9",
+      "last": "1.2.9",
+      "commits": [
+        {
+          "sha": "7da851c5fe1fc5cdfe7103f445b2f32021c4e672",
+          "message": "fix: a"
+        }
+      ],
+      "expected": "1.2.10"
+    },
+    {
+      "name": "minor above 9",
+      "last": "1.9.9",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        }
+      ],
+      "expected": "1.10.0"
+    },
+    {
+      "name": "first release: fix",
+      "last": null,
+      "commits": [
+        {
+          "sha": "ceccfd30d8f24a37f3c2748e2ed8b3a0100384b8",
+          "message": "fix: a"
+        }
+      ],
+      "expected": "1.0.0"
+    },
+    {
+      "name": "first release: feat",
+      "last": null,
+      "commits": [
+        {
+          "sha": "cae4d87abe2f880555c75db9a7845473e90eaa89",
+          "message": "chore: start"
+        },
+        {
+          "sha": "3700e7b774bfb71f7ae83b6484aa289fdc89df79",
+          "message": "feat: a"
+        }
+      ],
+      "expected": "1.0.0"
+    },
+    {
+      "name": "first release: breaking change",
+      "last": null,
+      "commits": [
+        {
+          "sha": "86cf21f85c9c031623ef166552d29426bdd38006",
+          "message": "feat: a\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "expected": "1.0.0"
+    },
+    {
+      "name": "first release: nothing",
+      "last": null,
+      "commits": [
+        {
+          "sha": "cae4d87abe2f880555c75db9a7845473e90eaa89",
+          "message": "chore: start"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "first release: skipped",
+      "last": null,
+      "commits": [
+        {
+          "sha": "d62c094ce5c26b67e6dbcb52850cd1de271e9a64",
+          "message": "feat: a [skip release]"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "first release: reverted",
+      "last": null,
+      "commits": [
+        {
+          "sha": "2cffd86b2e81888a505b70cac84743f78b58d900",
+          "message": "feat: a"
+        },
+        {
+          "sha": "c1eb76270fe5ba799266ece0488d389807089f04",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2cffd86b2e81888a505b70cac84743f78b58d900."
+        }
+      ],
+      "expected": null
+    }
+  ],
+  "different": [
+    {
+      "name": "feat and fix!",
+      "why": "`!` marks a breaking change",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "40e7f6bd6c06c7ef6b36e34d19535b9012b7920a",
+          "message": "fix!: b"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "skipped feat! and fix",
+      "why": "a breaking change cannot be skipped",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c758ee5b4501667e377c03261b3c6edab1886d3e",
+          "message": "feat!: a [skip release]"
+        },
+        {
+          "sha": "78cd0434fc3003a848628fe62841596b4af84c0d",
+          "message": "fix: b"
+        }
+      ],
+      "semanticRelease": "1.2.4",
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "feat and its revert without a SHA",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "03a08216fdc5d897049297b33c16ce92f2c3779d",
+          "message": "Revert \"feat: a\""
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat and its skipped revert without a SHA",
+      "why": "revert pairs are removed before skipped commits",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "9eb49e13daa583ff3d0d1da47dfdb95fd46a10ce",
+          "message": "Revert \"feat: a\" [skip release]"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat! with scope",
+      "why": "`!` marks a breaking change",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "004ce823f0a01079f4d9001fe8f15417ca71c101",
+          "message": "feat(api)!: remove v1 handlers"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "chore!",
+      "why": "`!` marks a breaking change",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "4bb82a95401766a46c9a41481ac313f3c9e8ba86",
+          "message": "chore!: drop Node 18"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "skipped feat!",
+      "why": "a breaking change cannot be skipped",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "28f612973690940fe0ca62bc92e42fc7f0de46d2",
+          "message": "feat!: drop v1 [skip release]"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "uppercase FEAT",
+      "why": "a type is lowercase",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "7b19e2b15030c4c236adc7219f8f3cfbc10ad534",
+          "message": "FEAT: a"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "uppercase FIX",
+      "why": "a type is lowercase",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "f7a4e534c5b7a5a0641eae5fce070cdcfe0bd1e1",
+          "message": "FIX: a"
+        }
+      ],
+      "semanticRelease": "1.2.4",
+      "mergeship": null
+    },
+    {
+      "name": "empty scope",
+      "why": "a scope is not empty and has no parentheses",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "94006787b41e59be6ad30043856bbf0a7400729a",
+          "message": "feat(): a"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "scope with parentheses",
+      "why": "a scope is not empty and has no parentheses",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "9cb8a75075621099f1cdad4f475834725ba09038",
+          "message": "feat(a(b)): c"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "BREAKING-CHANGE footer",
+      "why": "`BREAKING-CHANGE:` is a breaking change footer",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "c3ff56477ae1c198c876f297cad65670c04441a6",
+          "message": "fix: a\n\nBREAKING-CHANGE: b"
+        }
+      ],
+      "semanticRelease": "1.2.4",
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "feat and its revert by type without a SHA",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "2dbb9b84668252b660569c1e75e7dff7ae7483a8",
+          "message": "revert: feat: a"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat and its revert by type with scope",
+      "why": "every commit of type `revert` is a revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "4100835db40fcc92a222f327f6d8ed1a0e3ca8a7",
+          "message": "revert(api): feat: a\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat and its revert from GitHub's button",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "b78885cf811d82336bdc34a3441f275399813a86",
+          "message": "feat: add glob support (#42)"
+        },
+        {
+          "sha": "175eae3d8ac4d2b0ac0ae82226c94ed8b3279541",
+          "message": "Revert \"feat: add glob support (#42)\" (#43)\n\nReverts octo/repo#42"
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat and its revert with a SHA, squash merged",
+      "why": "the pull request number GitHub adds to a revert is disregarded",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "095f2741dc27ac9a321de326c166134d015b5f4d",
+          "message": "feat: a (#42)"
+        },
+        {
+          "sha": "cef4b713d2c1a391080f9d234108ac5109d2c563",
+          "message": "Revert \"feat: a (#42)\" (#43)\n\nThis reverts commit 095f2741dc27ac9a321de326c166134d015b5f4d."
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "feat, revert, and the Reapply that newer git writes",
+      "why": "`Reapply` is a revert of a revert",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "bfb8f1c8545ded8670da7b112342b7313d8d2d92",
+          "message": "Revert \"feat: a\"\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        },
+        {
+          "sha": "74e20d666cd09250fe243e7d0cc503feb52493c2",
+          "message": "Reapply \"feat: a\"\n\nThis reverts commit bfb8f1c8545ded8670da7b112342b7313d8d2d92."
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.3.0"
+    },
+    {
+      "name": "revert of a released commit without a SHA",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "1d5493264d06d98156cbca901b90e4c221e011a5",
+          "message": "Revert \"feat: released\""
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.2.4"
+    },
+    {
+      "name": "revert by type of a released commit without a SHA",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "35890506afc20890a669b394b88faf06052f54b3",
+          "message": "revert: feat: released"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.2.4"
+    },
+    {
+      "name": "revert of a released commit from GitHub's button",
+      "why": "a revert is matched by header when it names no SHA",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "ac9902a9280501097ba0c64e00b18836981aad7e",
+          "message": "Revert \"feat: released (#42)\" (#43)\n\nReverts octo/repo#42"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.2.4"
+    },
+    {
+      "name": "skip marker in the body",
+      "why": "a skip marker counts only in the header",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "738dbc3d64c24dce4b62a4d46157ca2c468c1515",
+          "message": "fix: a\n\n[skip release]"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.2.4"
+    },
+    {
+      "name": "skip marker in a squash body",
+      "why": "a skip marker counts only in the header",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "98bb571a55eb503dc454e9fb543fd7c936a9cc14",
+          "message": "feat: a (#1)\n\n* fix: b [skip release]\n\n* fix: c"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.3.0"
+    },
+    {
+      "name": "skipped feat with a breaking change footer",
+      "why": "a breaking change cannot be skipped",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "8636c73ba3fec4bd4338801db23acc1050ccb5dc",
+          "message": "feat: a [skip release]\n\nBREAKING CHANGE: b"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "2.0.0"
+    },
+    {
+      "name": "feat and its skipped revert",
+      "why": "revert pairs are removed before skipped commits",
+      "last": "1.2.3",
+      "commits": [
+        {
+          "sha": "2c4c871da6c3d941e36a02eaa6cbdee223143ccf",
+          "message": "feat: a"
+        },
+        {
+          "sha": "f6af83b7fa0b0edea08b4278b3c59e2b350cf1a3",
+          "message": "Revert \"feat: a\" [skip release]\n\nThis reverts commit 2c4c871da6c3d941e36a02eaa6cbdee223143ccf."
+        }
+      ],
+      "semanticRelease": "1.3.0",
+      "mergeship": null
+    },
+    {
+      "name": "0.x feat!",
+      "why": "`!` marks a breaking change",
+      "last": "0.4.2",
+      "commits": [
+        {
+          "sha": "e42fa9cb0d6cb569bbba0cb7bbfadeec4405a09d",
+          "message": "feat!: a"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.0.0"
+    },
+    {
+      "name": "first release: feat!",
+      "why": "`!` marks a breaking change",
+      "last": null,
+      "commits": [
+        {
+          "sha": "4c14e7f547972bdf6f7ee0d50a2e7b8093c02954",
+          "message": "feat!: a"
+        }
+      ],
+      "semanticRelease": null,
+      "mergeship": "1.0.0"
+    }
+  ]
+}

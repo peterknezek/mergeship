@@ -1,0 +1,51 @@
+# Moves the major tag, such as v1, to the highest release that has its binaries. The release
+# workflow calls it after the upload. It can also be started by hand, and is safe to repeat.
+#
+# It looks at the releases and takes no version, so an old run that is run again cannot move the
+# tag back. It never touches the tag of an older major version.
+name: Major tag
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  move:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: major-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Move the major tag
+        shell: bash
+        run: |
+          api=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY
+          # checksums.txt is uploaded last.
+          complete=$(gh api --paginate "$api/releases?per_page=100" --jq '.[]
+            | select((.draft or .prerelease) | not)
+            | select(any(.assets[]; .name == "checksums.txt" and .state == "uploaded"))
+            | .tag_name')
+          tag=$(grep -E '^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$' <<< "$complete" | sort -V | tail -n 1) || {
+            echo '::error::There is no release with binaries, so no tag was moved.'
+            exit 1
+          }
+          major=${tag%%.*}
+          commit=$(gh api "$api/commits/tags/$tag" --jq .sha)
+          current=$(gh api "$api/git/matching-refs/tags/$major" \
+            --jq ".[] | select(.ref == \"refs/tags/$major\") | .object.sha")
+          if [ "$current" = "$commit" ]; then
+            echo "$major is already on $tag."
+          elif [ -n "$current" ]; then
+            gh api --method PATCH "$api/git/refs/tags/$major" -f sha="$commit" -F force=true --silent
+            echo "$major moved from $current to $tag ($commit)."
+          else
+            gh api --method POST "$api/git/refs" -f ref="refs/tags/$major" -f sha="$commit" --silent
+            echo "$major created on $tag ($commit)."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

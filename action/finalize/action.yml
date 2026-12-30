@@ -1,0 +1,60 @@
+name: mergeship finalize
+description: Create the tag and the GitHub release of what was published
+
+inputs:
+  github-token:
+    description: "Creates the tag and the GitHub release. Needs contents: write"
+    default: ${{ github.token }}
+  verify-publish:
+    description: false to not check on the registry that the version was published
+    default: "true"
+  make-latest:
+    description: "Mark the GitHub release as the latest: true, false, or auto if it is the highest"
+    default: auto
+  require-attestation:
+    description: true to stop on a self-hosted runner without the GitHub CLI, instead of a warning
+    default: "false"
+
+outputs:
+  tag:
+    description: The release tag. Empty without a new release
+    value: ${{ steps.finalize.outputs.tag }}
+  release-url:
+    description: Address of the GitHub release. Empty without a new release
+    value: ${{ steps.finalize.outputs.release-url }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      run: |
+        source "$GITHUB_ACTION_PATH/../install.sh"
+        echo "plan-dir=$RUNNER_TEMP/mergeship-plan" >> "$GITHUB_OUTPUT"
+      env:
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+        REQUIRE_ATTESTATION: ${{ inputs.require-attestation }}
+        TOKEN: ${{ github.token }}
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: mergeship-plan
+        path: ${{ steps.install.outputs.plan-dir }}
+    # This job can write to the repository. So mergeship runs in an empty folder with an empty
+    # config file, and reads nothing from the workspace, even if somebody checks out the project.
+    - id: finalize
+      shell: bash
+      run: |
+        source "$GITHUB_ACTION_PATH/../flags.sh"
+        value --plan-dir "$PLAN_DIR"
+        value --make-latest "$MAKE_LATEST"
+        switch --no-verify-publish verify-publish "$VERIFY_PUBLISH" false
+        cd "$(mktemp -d "$RUNNER_TEMP/finalize.XXXXXX")"
+        : > empty.toml
+        "$MERGESHIP" finalize --config empty.toml "${flags[@]}"
+      env:
+        MERGESHIP: ${{ steps.install.outputs.binary }}
+        PLAN_DIR: ${{ steps.install.outputs.plan-dir }}
+        MAKE_LATEST: ${{ inputs.make-latest }}
+        VERIFY_PUBLISH: ${{ inputs.verify-publish }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}

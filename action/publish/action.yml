@@ -1,0 +1,66 @@
+name: mergeship publish
+description: Stamp the planned version and publish the package, unless that is done
+
+inputs:
+  version:
+    description: "Version to publish. Default: from the plan of this workflow run"
+  registry:
+    description: "npm, or none to publish nothing. Default: from mergeship.toml, otherwise npm"
+  package-manager:
+    description: "bun, npm or pnpm. Default: from mergeship.toml, otherwise from the lockfile"
+  access:
+    description: "public or restricted. Default: from mergeship.toml, otherwise public"
+  provenance:
+    description: false to publish without provenance, also where it is possible
+    default: "true"
+  token:
+    description: Token of the registry. Not needed with trusted publishing
+  require-attestation:
+    description: true to stop on a self-hosted runner without the GitHub CLI, instead of a warning
+    default: "false"
+
+outputs:
+  published:
+    description: true, or skipped if there was nothing to do
+    value: ${{ steps.publish.outputs.published }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      run: |
+        source "$GITHUB_ACTION_PATH/../install.sh"
+        echo "plan-dir=$RUNNER_TEMP/mergeship-plan" >> "$GITHUB_OUTPUT"
+      env:
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+        REQUIRE_ATTESTATION: ${{ inputs.require-attestation }}
+        TOKEN: ${{ github.token }}
+    # Not into the workspace, or the plan could end up in the package.
+    - if: inputs.version == ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: mergeship-plan
+        path: ${{ steps.install.outputs.plan-dir }}
+    - id: publish
+      shell: bash
+      run: |
+        source "$GITHUB_ACTION_PATH/../flags.sh"
+        value --plan-dir "$PLAN_DIR"
+        value --version "$VERSION"
+        value --registry "$REGISTRY"
+        value --package-manager "$PACKAGE_MANAGER"
+        value --access "$ACCESS"
+        switch --no-provenance provenance "$PROVENANCE" false
+        registry_token
+        "$MERGESHIP" publish "${flags[@]}"
+      env:
+        MERGESHIP: ${{ steps.install.outputs.binary }}
+        PLAN_DIR: ${{ steps.install.outputs.plan-dir }}
+        VERSION: ${{ inputs.version }}
+        REGISTRY: ${{ inputs.registry }}
+        PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        ACCESS: ${{ inputs.access }}
+        PROVENANCE: ${{ inputs.provenance }}
+        REGISTRY_TOKEN: ${{ inputs.token }}

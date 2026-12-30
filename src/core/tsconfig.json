@@ -1,0 +1,7 @@
+{
+  // Keeps the core pure: importing a file outside this folder, or using Bun,
+  // process or fetch, is a type error here.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "types": [] },
+  "include": ["."]
+}

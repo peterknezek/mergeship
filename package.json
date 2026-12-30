@@ -1,0 +1,35 @@
+{
+  "name": "mergeship",
+  "version": "0.0.0-development",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peterknezek/mergeship.git"
+  },
+  "bin": {
+    "mergeship": "dist/mergeship.js"
+  },
+  "files": [
+    "dist/mergeship.js"
+  ],
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "check": "biome ci --error-on-warnings .",
+    "format": "biome check --write .",
+    "build": "bun scripts/build.ts",
+    "bundle": "bun build src/cli.ts --target=bun --outfile=dist/mergeship.js",
+    "pack": "bun scripts/pack.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/core",
+    "test": "bun test --parallel=4 --timeout=20000",
+    "test:core": "bun test test/core --coverage"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}
