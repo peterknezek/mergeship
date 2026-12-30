@@ -24,7 +24,7 @@ export interface GitHubRelease {
   /** As it was last written. Without it, the release may be the latest one. */
   make_latest?: string;
   /** File name to content. Anyone can download them, as from a public repository. */
-  assets?: Record<string, string>;
+  assets?: Record<string, string | Uint8Array<ArrayBuffer>>;
   /** The assets whose upload broke off. */
   broken?: string[];
 }

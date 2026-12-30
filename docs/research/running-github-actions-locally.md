@@ -1,6 +1,6 @@
 # Running GitHub Actions locally
 
-Researched 2026-12-29 against act 0.2.99. Nothing was installed or run: claims about act come from reading its source at that tag, and every command below is **untested**.
+Researched 2026-12-29 against act 0.2.99, from its source at that tag. Tried on 2026-12-30 with `scripts/act.ts`, which owns the flags below and runs the examples against the local server. [What the runs showed](#what-the-runs-showed) wins over the rest of this document, whose commands are otherwise **untested**.
 
 ## Short answer
 
@@ -270,21 +270,21 @@ Not useful here:
 
 I found no official GitHub tool that runs whole workflows locally.
 
-## Unconfirmed points
+## What the runs showed
 
-| Point | Experiment |
+On 2026-12-30, with act 0.2.99, Docker 29.6.2 on arm64 and the image `act-latest`:
+
+| Point | Result |
 | --- | --- |
-| Whether a server bound to `127.0.0.1` on the Mac is reachable from a container, or must listen on all addresses | Start the fake server both ways and call it from a container with `curl http://host.docker.internal:4010` |
-| Whether act's artifact server is reachable with `--network bridge`, a VPN or the macOS firewall | Upload and download one file with v4 in a two-job workflow |
-| Whether v5 artifact actions work | Repeat with v5 |
-| Whether `--local-repository` works for three actions in subfolders of one repository | Three actions that print `action_ref`, `action_repository` and `action_path` |
-| Whether act accepts the ref inside `run:` where GitHub does not | Print it both ways, locally and in the sandbox |
-| Whether the finalize `if:` gives the right answer in every case | Stub jobs for: published, publish failed, nothing to release, healing only |
-| What happens to finalize when publish is interrupted | Press Ctrl+C during a stub publish. Do not treat the result as proof of GitHub's behaviour |
-| Whether 8.3 GB is enough for a real build | Run the `bun` build job and watch `docker stats` |
-| Whether an empty `GITHUB_TOKEN` causes rate limits when `setup-bun` looks up versions | Pin an exact Bun version, which [skips the lookup](https://github.com/oven-sh/setup-bun/blob/main/src/download-url.ts), and compare |
+| Server on `127.0.0.1` of the Mac | A container reaches it at `host.docker.internal`. It need not listen on other addresses |
+| Artifacts with `--network bridge` | v4 and v5 work, from one job to the next. A VPN or a strict firewall was not tried. Act prints a harmless `panic serving` when an upload looks for an older artifact and there is none |
+| `--local-repository` with three actions in subfolders of one repository | Works. `action_ref` and `action_repository` reach the installer through `env:` |
+| The `if:` of publish and finalize | Right in all four cases: published, publish failed, nothing to release, healing only |
+| Tool cache | Kept in the volume `act-toolcache` for all later runs. An empty `RUNNER_TOOL_CACHE` turns the installer's cache off, so the script sets it |
+| Empty `GITHUB_TOKEN` | `github.token` is empty in the job. Act still clones the public artifact actions |
+| Images without `gh` | The installer takes the way of a self-hosted runner: checksum only, with a warning |
 
-The first five can be settled in one short session, before writing any mergeship code.
+Not tried: the ref inside `run:`, an interrupted publish, the memory of a real build, and the rate limits of `setup-bun`. The actions do not depend on the first. The sandbox must show the second, because act knows no cancelled jobs. The script leaves the user's own build steps out, so the other two do not come up.
 
 ## Sources
 

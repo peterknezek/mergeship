@@ -33,6 +33,14 @@ bun run build
 MERGESHIP_BINARY=$(echo dist/default/mergeship-*) bun test test/cli test/action
 ```
 
+To debug the actions in a workflow without GitHub, run one with [act](https://github.com/nektos/act). It needs Docker. Use only this script, and never plain `act`, which would pass on your own GitHub login:
+
+```sh
+bun scripts/act.ts release   # or nothing, failed, heal, preview
+```
+
+It is no proof that something works on GitHub. See the [research](docs/research/running-github-actions-locally.md).
+
 ## Where things are
 
 | Folder | What is in it |

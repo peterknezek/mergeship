@@ -1,7 +1,12 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { type Failure, type State, startServer } from "../server/server.ts";
+import {
+  type Failure,
+  type GitHubRelease,
+  type State,
+  startServer,
+} from "../server/server.ts";
 import {
   ASSET,
   ATTESTATION,
@@ -46,7 +51,7 @@ async function refuses(uses: Uses = {}, runner?: Runner): Promise<string> {
 function changed(
   change: (home: {
     tags: Record<string, string>;
-    assets: Record<string, string>;
+    assets: NonNullable<GitHubRelease["assets"]>;
     annotated: Record<string, string>;
   }) => void,
 ): State {

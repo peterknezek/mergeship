@@ -36,7 +36,7 @@ const command = COMMAND.map((part) => `'${part}'`).join(" ");
 /** Stands in for the binary: runs the mergeship under test. */
 export const MERGESHIP = `#!/bin/sh\nexec ${command} "$@"\n`;
 
-export const sha256 = (content: string) =>
+export const sha256 = (content: string | Uint8Array<ArrayBuffer>) =>
   new Bun.CryptoHasher("sha256").update(content).digest("hex");
 
 export function releaseOf(
