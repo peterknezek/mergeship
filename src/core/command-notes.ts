@@ -74,7 +74,8 @@ function endOfHidden(
     return found ? after + found.index + found[0].length : otherwise;
   };
   // Without an end, a browser hides everything that follows.
-  if (opening === "<!--") return next(/-->/g, text.length);
+  // It also ends a comment at `--!>`.
+  if (opening === "<!--") return next(/--!?>/g, text.length);
   if (/^<s/i.test(opening))
     return next(/<\/script(?![\w-])[^>]*>/gi, text.length);
   return next(/>/g, after);

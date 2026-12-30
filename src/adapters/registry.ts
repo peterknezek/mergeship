@@ -13,7 +13,7 @@ export function openRegistry({ url: base, token }: RegistryOptions) {
   // Not the abbreviated document, which has no gitHead.
   const get = (path: string) =>
     getJson(`${base}/${path}`, { token, accept: "application/json" });
-  const escaped = (name: string) => name.replace("/", "%2f");
+  const escaped = (name: string) => name.replaceAll("/", "%2f");
 
   function found(path: string, { status, json }: Answer): object {
     if (status !== 200)

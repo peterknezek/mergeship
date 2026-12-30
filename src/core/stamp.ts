@@ -51,7 +51,10 @@ function setField(
     );
   const quoted = JSON.stringify(key);
   const after = fields.findLast((field) => field.key === previous) ?? fields[0];
-  if (!after) return text.replace("{", () => `{${quoted}: ${value}`);
+  if (!after) {
+    const start = text.indexOf("{") + 1;
+    return `${text.slice(0, start)}${quoted}: ${value}${text.slice(start)}`;
+  }
   const { from, keyAt, valueAt, to } = after;
   const space = text.slice(from, keyAt);
   const between = text.slice(keyAt, valueAt).replace(/^"(?:[^"\\]|\\.)*"/, "");
