@@ -13,11 +13,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /** Creates the folder of the file too. */
 export function writeText(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
+  // On Windows, Bun cannot make a folder that is there already if its relative path starts with `..`.
+  mkdirSync(resolve(dirname(path)), { recursive: true });
   writeFileSync(path, text);
 }
 

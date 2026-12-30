@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { version as ownVersion } from "../package.json";
 import {
@@ -88,13 +88,17 @@ async function run(
     log,
   });
   const platform = readPlatform(process.env);
+  // As git names it: on Windows the current folder can have a short name, such as RUNNER~1.
+  const here = realpathSync.native(".");
   return command.run(
     {
       cwd,
       settings,
       // Relative, because the outputs name these files, and a later step can run in a container
       // that has the folder somewhere else.
-      planDir: relative(".", planDir ?? join(cwd, ".mergeship")) || ".",
+      planDir:
+        relative(here, resolve(here, planDir ?? join(cwd, ".mergeship"))) ||
+        ".",
       platform,
       log,
     },
